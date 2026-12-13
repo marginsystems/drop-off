@@ -1,6 +1,6 @@
 # DROP-OFF
 
-[Play full screen](https://drop-off.openwebarcade.com/) · [Open Web Arcade listing](https://openwebarcade.com/games/drop-off)
+[Play full screen](https://drop-off-thalassophobia.openwebarcade.com/) · [Open Web Arcade listing](https://openwebarcade.com/games/drop-off-thalassophobia)
 
 ![A whale passing through a school of sardines in DROP-OFF](cover.jpg)
 

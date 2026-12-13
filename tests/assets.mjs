@@ -6,7 +6,29 @@ import * as THREE from 'three';
 import {createOceanUniforms} from '../src/render/ocean-optics.ts';
 import {buildOceanReefWorld} from '../src/world/seabed-and-reef.ts';
 import {OceanMarineLife} from '../src/world/marine-life.ts';
+import {unpack} from '../src/world/packed-assets.ts';
 const root = resolve('public');
+
+
+// Multiple materials can share an embedded texture. Check every declared
+// image, including aliases, before the mock image loader runs.
+for (const name of readdirSync(join(root,'models'))) {
+  const bytes = Buffer.from(unpack(readFileSync(join(root,'models',name))));
+  assert.equal(bytes.readUInt32LE(8), bytes.length);
+  const end = 20 + bytes.readUInt32LE(12);
+  const glb = JSON.parse(bytes.toString('utf8',20,end));
+  for (const image of glb.images ?? []) {
+    const view = glb.bufferViews[image.bufferView];
+    const start = end + 8 + (view.byteOffset || 0);
+    const data = bytes.subarray(start,start + view.byteLength);
+    assert.equal(data.length,view.byteLength);
+    const mime = data.toString('ascii',8,12)==='WEBP' ? 'image/webp'
+      : data.toString('ascii',1,4)==='PNG' ? 'image/png'
+      : data.readUInt16BE()===0xffd8 ? 'image/jpeg' : null;
+    assert.equal(mime,image.mimeType,name+' texture '+image.bufferView);
+  }
+}
+
 const requested = new Set();
 const read = path => {
   assert.match(path,/^\.\//);
