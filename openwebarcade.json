@@ -1,0 +1,14 @@
+{
+  "title": "DROP-OFF",
+  "summary": "Swim through a coral reef, dive past two shipwrecks and recover five beacons while a great white hunts along the reef wall.",
+  "description": "The first beacon is in the shallows. The last ones are out past the wrecks, where the reef drops into open water. You’re a small fish with a burst of speed, a sense for nearby life and a lot of coral to hide behind.\n\nFollow the flashes of silver as a school of sardines splits around a whale. Watch the rocks for an octopus. When the great white closes in, break its line of sight and take cover. Recover all five beacons as fast as you can, or hide the display and take a slow swim.\n\nA first-person underwater adventure for desktop browsers with WebGL 2, a mouse and a keyboard. Starts muted. Built with AI assistance, reef photography and 3D scans. Full asset credits are available in the game and the source repository.",
+  "developer": "Margin Systems",
+  "developer_url": "https://github.com/marginsystems",
+  "source_url": "https://github.com/marginsystems/drop-off",
+  "license_url": "https://github.com/marginsystems/drop-off/blob/main/LICENSE",
+  "engine": "three-js",
+  "genre": "adventure",
+  "license": "mit",
+  "controls": "Click Start dive. Look with the mouse and swim with WASD. Use Q to descend, E to rise, Shift or Space to dash, and V or right-click for bio-sense. H hides the HUD, C toggles the guided dive, F changes the lens, M toggles sound and R restarts. Press Esc to release the mouse.",
+  "cover": "cover.jpg"
+}

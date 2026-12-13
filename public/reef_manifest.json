@@ -1,0 +1,481 @@
+{
+  "sunDirection": [
+    0.3206,
+    0.8717,
+    0.3707
+  ],
+  "terrainLightmap": "./textures/lm_reef_terrain.webp",
+  "propsLightmap": "./textures/lm_reef_props.webp",
+  "obstacles": [
+    {
+      "center": [
+        -14.8,
+        -7.68,
+        -12.8
+      ],
+      "radius": 4.6
+    },
+    {
+      "center": [
+        -18.5,
+        -25.76,
+        -20.5
+      ],
+      "radius": 5.2
+    },
+    {
+      "center": [
+        15.2,
+        -24.45,
+        -13.6
+      ],
+      "radius": 4.6
+    },
+    {
+      "center": [
+        19.0,
+        -44.71,
+        -21.5
+      ],
+      "radius": 5.4
+    },
+    {
+      "center": [
+        4.8,
+        -11.77,
+        -10.6
+      ],
+      "radius": 3.8
+    },
+    {
+      "center": [
+        -7.8,
+        -10.8,
+        -12.2
+      ],
+      "radius": 2.2
+    },
+    {
+      "center": [
+        -5.2,
+        -8.37,
+        -4.4
+      ],
+      "radius": 2.0
+    },
+    {
+      "center": [
+        4.6,
+        -6.72,
+        -2.4
+      ],
+      "radius": 1.9
+    },
+    {
+      "center": [
+        -1.8,
+        -8.58,
+        -2.6
+      ],
+      "radius": 1.25
+    },
+    {
+      "center": [
+        2.4,
+        -8.33,
+        -5.8
+      ],
+      "radius": 1.5
+    },
+    {
+      "center": [
+        -10.4,
+        -7.71,
+        2.2
+      ],
+      "radius": 2.3
+    },
+    {
+      "center": [
+        10.2,
+        -5.96,
+        3.6
+      ],
+      "radius": 2.1
+    },
+    {
+      "center": [
+        -3.2,
+        -10.73,
+        -9.8
+      ],
+      "radius": 2.1
+    },
+    {
+      "center": [
+        -10.8,
+        -8.95,
+        -10.5
+      ],
+      "radius": 2.5
+    },
+    {
+      "center": [
+        10.6,
+        -11.34,
+        -9.2
+      ],
+      "radius": 2.3
+    },
+    {
+      "center": [
+        0.9,
+        -24.61,
+        -15.2
+      ],
+      "radius": 2.1
+    },
+    {
+      "center": [
+        2.6,
+        -6.44,
+        3.4
+      ],
+      "radius": 1.25
+    },
+    {
+      "center": [
+        -6.4,
+        -7.87,
+        5.0
+      ],
+      "radius": 1.45
+    },
+    {
+      "center": [
+        -5.4,
+        -25.91,
+        -17.4
+      ],
+      "radius": 2.0
+    },
+    {
+      "center": [
+        11.4,
+        -7.36,
+        -4.8
+      ],
+      "radius": 1.55
+    },
+    {
+      "center": [
+        -0.5,
+        -8.93,
+        -7.2
+      ],
+      "radius": 1.15
+    },
+    {
+      "center": [
+        -7.8,
+        -8.87,
+        -7.4
+      ],
+      "radius": 1.5
+    },
+    {
+      "center": [
+        -2.6,
+        -8.39,
+        0.8
+      ],
+      "radius": 0.7
+    },
+    {
+      "center": [
+        3.6,
+        -10.61,
+        -8.8
+      ],
+      "radius": 0.8
+    },
+    {
+      "center": [
+        3.4,
+        -7.07,
+        -1.2
+      ],
+      "radius": 0.95
+    },
+    {
+      "center": [
+        1.5,
+        -7.27,
+        0.4
+      ],
+      "radius": 0.85
+    },
+    {
+      "center": [
+        6.2,
+        -7.23,
+        -4.8
+      ],
+      "radius": 1.15
+    },
+    {
+      "center": [
+        0.2,
+        -8.61,
+        -3.6
+      ],
+      "radius": 0.65
+    },
+    {
+      "center": [
+        2.2,
+        -7.71,
+        -2.4
+      ],
+      "radius": 0.7
+    },
+    {
+      "center": [
+        -3.4,
+        -8.85,
+        -1.4
+      ],
+      "radius": 0.72
+    },
+    {
+      "center": [
+        5.2,
+        -8.92,
+        -7.8
+      ],
+      "radius": 0.85
+    },
+    {
+      "center": [
+        -0.8,
+        -9.15,
+        -4.8
+      ],
+      "radius": 0.3
+    },
+    {
+      "center": [
+        0.4,
+        -8.35,
+        -2.5
+      ],
+      "radius": 0.25
+    },
+    {
+      "center": [
+        1.8,
+        -8.27,
+        -3.4
+      ],
+      "radius": 0.35
+    },
+    {
+      "center": [
+        -1.9,
+        -9.06,
+        -5.8
+      ],
+      "radius": 0.35
+    },
+    {
+      "center": [
+        6.4,
+        -12.65,
+        -10.2
+      ],
+      "radius": 0.85
+    },
+    {
+      "center": [
+        2.4,
+        -8.95,
+        -7.4
+      ],
+      "radius": 0.52
+    },
+    {
+      "center": [
+        3.1,
+        -8.91,
+        -7.0
+      ],
+      "radius": 0.5
+    },
+    {
+      "center": [
+        6.8,
+        -9.85,
+        -8.4
+      ],
+      "radius": 0.52
+    },
+    {
+      "center": [
+        1.8,
+        -10.99,
+        -9.2
+      ],
+      "radius": 0.72
+    },
+    {
+      "center": [
+        3.8,
+        -8.41,
+        -6.2
+      ],
+      "radius": 0.55
+    },
+    {
+      "center": [
+        1.2,
+        -17.18,
+        -11.8
+      ],
+      "radius": 0.55
+    },
+    {
+      "center": [
+        -2.8,
+        -9.46,
+        -8.6
+      ],
+      "radius": 0.55
+    }
+  ],
+  "shelters": [
+    {
+      "center": [
+        4.8,
+        -12.19,
+        -10.6
+      ],
+      "radius": 6.0,
+      "label": "SUNKEN GALLEON"
+    },
+    {
+      "center": [
+        -7.8,
+        -10.58,
+        -12.2
+      ],
+      "radius": 4.7,
+      "label": "BROKEN LONGBOAT"
+    },
+    {
+      "center": [
+        -5.2,
+        -8.07,
+        -4.4
+      ],
+      "radius": 4.7,
+      "label": "CORAL REEF ARCH"
+    },
+    {
+      "center": [
+        4.6,
+        -6.38,
+        -2.4
+      ],
+      "radius": 4.7,
+      "label": "CORAL LEDGE"
+    },
+    {
+      "center": [
+        2.4,
+        -7.83,
+        -5.8
+      ],
+      "radius": 4.7,
+      "label": "REEF CREVICE"
+    },
+    {
+      "center": [
+        -3.2,
+        -10.47,
+        -9.8
+      ],
+      "radius": 4.7,
+      "label": "DROP-OFF CREVICE"
+    },
+    {
+      "center": [
+        0.9,
+        -24.35,
+        -15.2
+      ],
+      "radius": 4.7,
+      "label": "ABYSS OUTCROP"
+    },
+    {
+      "center": [
+        -5.4,
+        -25.61,
+        -17.4
+      ],
+      "radius": 4.7,
+      "label": "DEEP SHELF"
+    }
+  ],
+  "beacons": [
+    {
+      "id": "b1",
+      "label": "MOSSY REEF ARCH",
+      "pos": [
+        -5.8,
+        -9.165,
+        -5.6
+      ],
+      "depthLabel": "9.2 M"
+    },
+    {
+      "id": "b2",
+      "label": "SUNKEN CANNON RIDGE",
+      "pos": [
+        1.9,
+        -10.581,
+        -8.8
+      ],
+      "depthLabel": "10.6 M"
+    },
+    {
+      "id": "b3",
+      "label": "SHIPWRECK STERN",
+      "pos": [
+        6.2,
+        -14.892,
+        -11.4
+      ],
+      "depthLabel": "14.9 M"
+    },
+    {
+      "id": "b4",
+      "label": "ANCHOR CHAIN DROP",
+      "pos": [
+        1.4,
+        -26.635,
+        -15.8
+      ],
+      "depthLabel": "26.6 M"
+    },
+    {
+      "id": "b5",
+      "label": "THE ABYSSAL SHELF",
+      "pos": [
+        -4.6,
+        -32.781,
+        -18.8
+      ],
+      "depthLabel": "32.8 M"
+    }
+  ]
+}

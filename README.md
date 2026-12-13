@@ -1,0 +1,43 @@
+# DROP-OFF
+
+[Play full screen](https://drop-off.openwebarcade.com/) · [Open Web Arcade listing](https://openwebarcade.com/games/drop-off)
+
+![A whale passing through a school of sardines in DROP-OFF](cover.jpg)
+
+Recover five beacons from the shallows, the wrecks and the reef wall. A great white patrols the open water. Use the reef for cover or take a guided swim to explore the dive site.
+
+## Play
+
+Use a desktop browser with WebGL 2. Click **Start dive** to take control. Sound starts muted.
+
+| Control | Action |
+| --- | --- |
+| Mouse, WASD | Look and swim |
+| Q, E | Descend and rise |
+| Shift or Space | Dash |
+| V or right mouse | Bio-sense |
+| H, F | Hide the display and change lens |
+| C | Toggle the guided dive |
+| M | Toggle sound |
+| R | Restart |
+| Esc | Release the mouse |
+
+On Open Web Arcade, recovering the fifth beacon submits the swim time in milliseconds. Guided dives and camera presets cannot post a time. Press R for a fresh attempt.
+
+## Run locally
+
+Use Node 22.23 or newer and npm. All models, recordings and textures load from the same server as the game.
+
+```sh
+npm ci
+npm test
+npm run dev
+```
+
+Open http://localhost:5196/ in your browser. Stop the dev server before using `npm run preview` on the same port. Run `npm run build` to type-check and create the static site in `dist/`. The built site works under a subdirectory. Serve it over HTTP.
+
+## Assets and code
+
+The game uses TypeScript and Three.js. The scene is rendered in real time. The reef, animal models and lighting data in `public/` are the runtime assets. The decoder in `src/world/packed-assets.ts` restores Zstandard-compressed byte planes, integer indices and vertex attributes. The loader retains triangle order for baked lighting and collision. The asset test reconstructs the scene and checks indices and beacon count without starting a browser or sound.
+
+Developed by Margin Systems with AI assistance. The code is [MIT licensed](LICENSE). The photographs, models, recordings and reef artwork have [separate credits and licensing terms](public/reef/CREDITS.txt). The cover is a gameplay capture.

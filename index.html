@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>DROP-OFF — Thalassophobia Fish POV</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="viewport"></canvas>
+
+    <!-- Minimal documentary intro overlay over live sunlit ocean -->
+    <div id="intro-overlay">
+      <div class="intro-card">
+        <h1>DROP-OFF</h1>
+        <p class="subtitle">Recover five beacons. Take cover in the reef when the shark approaches.</p>
+        <button id="play-btn" disabled>Loading the reef…</button>
+        <div id="load-bar-wrap"><div id="load-bar"></div></div>
+        <details>
+          <summary>Controls</summary>
+          <div class="controls-grid">
+            <span><kbd>Mouse</kbd> Look</span>
+            <span><kbd>W A S D</kbd> Swim</span>
+            <span><kbd>Shift / Space</kbd> Dash</span>
+            <span><kbd>V / Right-Click</kbd> Bio-sense</span>
+            <span><kbd>H</kbd> Hide HUD</span>
+            <span><kbd>C</kbd> Dive tour</span>
+            <span><kbd>Q / E</kbd> Descend / Rise</span>
+            <span><kbd>M</kbd> Sound</span>
+            <span><kbd>F</kbd> Lens</span>
+            <span><kbd>R</kbd> Reset</span>
+          </div>
+        </details>
+      </div>
+      <a class="credits" href="./reef/CREDITS.txt" target="_blank" rel="noopener">Dive credits</a>
+    </div>
+
+    <!-- Whisper-minimal dive-cam HUD (hideable with H for raw GoPro clips) -->
+    <div id="hud" class="hidden">
+      <div id="top-left">
+        <span class="rec-dot"></span>
+        <span id="depth-readout">05.9 M</span>
+        <span class="sep">&middot;</span>
+        <span id="zone-readout">SUNLIT SHELF</span>
+      </div>
+      <div id="top-right">
+        <span id="pearl-readout">0 / 5 BEACONS</span>
+        <span class="sep">&middot;</span>
+        <span id="timer-readout">00:00.0</span>
+      </div>
+      <div id="danger-bar"></div>
+      <div id="toast"></div>
+      <div id="bottom-hint">
+        <kbd>WASD</kbd> Swim &nbsp; <kbd>Mouse</kbd> Look &nbsp; <kbd>V</kbd> Bio-sense &nbsp; <kbd>H</kbd> Hide HUD
+      </div>
+    </div>
+
+    <div id="win-banner" class="hidden">
+      <div class="win-card">
+        <div class="eyebrow">SURVIVED THE DROP-OFF</div>
+        <div id="win-time">00:00.0</div>
+        <p>All five beacons recovered. Press <kbd>R</kbd> to dive again or swim freely.</p>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

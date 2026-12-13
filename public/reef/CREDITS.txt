@@ -1,0 +1,184 @@
+DROP-OFF  /  Reef photography and relief models
+
+Coral Outcrop Flynn Reef
+© Toby Hudson
+https://commons.wikimedia.org/wiki/File:Coral_Outcrop_Flynn_Reef.jpg
+Creative Commons Attribution-ShareAlike 3.0 Unported
+https://creativecommons.org/licenses/by-sa/3.0/
+
+Coral reef off the coast of Fagamalo, Savai'i, Samoa (3) - August 2016
+© Rickard Törnblad
+https://commons.wikimedia.org/wiki/File:Coral_reef_off_the_coast_of_Fagamalo%2C_Savai%27i%2C_Samoa_%283%29_-_August_2016.jpg
+Creative Commons Attribution-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/
+
+flynn.webp and samoa.webp are WebP encodings of the Commons photographs.
+The reef models adapt these photographs through subject isolation, estimated
+depth, mesh reconstruction, texture mapping, colour grading and dynamic
+underwater lighting. The geometry is an artistic reconstruction of a fictional
+dive site. The photographers have no affiliation with the game.
+
+The Flynn Reef meshes (flynn.bin, flynn-grown.bin and table-tips.bin) are shared
+under CC BY-SA 3.0. The added branches follow the colony outlines in the
+photograph and grow from the reconstructed faces of the shelf. The Samoa
+meshes (rampart.bin, samoa.bin, shoal.bin and their -grown variants) and the combined rendered
+reef artwork are shared under CC BY-SA 4.0. The above links give the licence
+terms. These credits cover the photographic reef assets and their adaptations.
+
+Additional live reef textures and relief studies
+
+Colorful Hard Corals In Flores Waters by Miranda Rachellina (flores.webp)
+https://commons.wikimedia.org/wiki/File:Colorful_Hard_Corals_In_Flores_Waters.jpg
+CC BY-SA 4.0  https://creativecommons.org/licenses/by-sa/4.0/
+
+Coral reef 98 by Kydd Pollock, USFWS Pacific (garden.webp)
+https://commons.wikimedia.org/wiki/File:Coral_reef_98.jpg
+CC BY 2.0  https://creativecommons.org/licenses/by/2.0/
+
+Coral reef in the red sea by Materna99 (redsea.webp)
+https://commons.wikimedia.org/wiki/File:Coral_reef_in_the_red_sea.jpg
+CC BY-SA 4.0  https://creativecommons.org/licenses/by-sa/4.0/
+
+Soft and hard corals by Derek Keats (soft.webp)
+https://commons.wikimedia.org/wiki/File:Soft_and_hard_corals_%286163722440%29.jpg
+CC BY 2.0  https://creativecommons.org/licenses/by/2.0/
+
+The archive contains WebP versions of these photographs. The reef and wreck adapt
+selected regions through mesh displacement, surface mapping, light and
+colour changes. The adapted reef geometry and art are licensed under
+CC BY-SA 4.0  https://creativecommons.org/licenses/by-sa/4.0/
+
+Coral Reef in the Red Sea by Mahmoud Habeeb, USAID (table.webp)
+https://commons.wikimedia.org/wiki/File:Coral_Reef_in_the_Red_Sea.JPG
+Public domain in the US. The central table was sampled for the growth tips
+and corallite textures on foliose and branching colonies.
+
+Lyretail Anthias in the Maldives by Storm Martin (anthias.jpg)
+https://commons.wikimedia.org/wiki/File:Pseudanthias_squamipinnis_296772064.jpg
+https://www.inaturalist.org/photos/296772064
+CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+The original Commons thumbnail is mapped to a three-dimensional swimming
+fish. Flank markings are mirrored and the lighting and colour change with depth.
+
+Weathered Planks
+Dimitrios Savva (photography) and Dario Barresi (processing), Poly Haven
+https://polyhaven.com/a/weathered_planks
+CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+2K diffuse map converted to WebP for the two shipwrecks.
+
+Blue-green chromis (Chromis viridis), Birch Aquarium
+Stan Shebs, Chromis viridis 1.jpg, November 2005
+https://commons.wikimedia.org/wiki/File:Chromis_viridis_1.jpg
+CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/
+The original photograph is included unchanged as chromis.jpg. The mapped
+fish adaptation uses mirrored flanks, reconstructed fins, blue-green
+colouring and moving underwater light. It is also licensed CC BY-SA 3.0.
+
+Ship Pinnace and Dutch Ship Large 01
+Original models by Nicolò Zubbini. Models, textures and cleanup by James Ray Cock.
+Poly Haven, CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+https://polyhaven.com/a/ship_pinnace
+https://polyhaven.com/a/dutch_ship_large_01
+The wrecks retain the original hulls, decks and fittings, with the sails and
+rigging removed. Adaptations include the pinnace texture atlases, lanterns,
+underwater wood, hardware, shell beds and baked light.
+
+
+OTHER ASSETS
+
+Marine animals
+Innerscene Corp, https://www.innerscene.com/tools/library/3d-parts
+Great white shark, giant manta ray, loggerhead sea turtle, common octopus,
+blue crab and longsnout seahorse. Adapted for underwater animation.
+CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+
+Coral scans
+Smithsonian Open Access, https://3d.si.edu/  CC0 1.0
+Pocillopora, Diploastrea, Acropora, Madrepora and Porites.
+Adapted for colony geometry and materials.
+
+Seabed and wreck assets
+Poly Haven, https://polyhaven.com/  CC0 1.0
+Coast Sand 01, Rock Pitted Mossy, boulders, shell, trunk, buoy,
+lantern, compass, bucket, barrels, crate, chest and wreck fittings.
+
+Sound
+Félix Blume, Caribbean underwater ambience (CC0).
+NOAA hydrophone recordings, American Samoa reef and Pacific blue whale.
+Humpback calls from public-domain recordings. Edited for underwater playback.
+Additional interactive sounds are generated with Web Audio.
+
+The source photograph links above identify the works used for the reef.
+Some textures were transcoded and meshes packed for browser delivery.
+The MIT licence applies to the program. The art retains the terms above.
+
+DROP-OFF
+MIT License
+
+Copyright (c) 2026 Marat Arguinbaev / Margin Systems
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+three
+The MIT License
+
+Copyright © 2010-2026 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+
+fzstd
+MIT License
+
+Copyright (c) 2020 Arjun Barrett
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
