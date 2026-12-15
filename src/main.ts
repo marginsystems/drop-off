@@ -7,6 +7,8 @@ import {
   createSnellsWindowSurface,
 } from './render/ocean-optics.ts';
 import { createOceanAAAPost } from './render/aaa-post.ts';
+import { createReefBounceController } from './render/reef-bounce.ts';
+import { buildReefBounceScene } from './render/reef-bounce-scene.ts';
 import { buildOceanReefWorld } from './world/seabed-and-reef.ts';
 import { OceanMarineLife } from './world/marine-life.ts';
 import { FishSwimController, startPitch, startPosition } from './sim/fish-controller.ts';
@@ -180,6 +182,19 @@ async function boot(): Promise<void> {
   scene.add(atmosphere.group);
   reef.obstacles.push(...marine.contacts.samples);
   const swimContact=includeSockets(reef.slide,marine.beacons);
+  const bounceScene = buildReefBounceScene({
+    ...reef.bounceWorld,
+    beacons: marine.beacons.map((b) => {
+      const axis = new THREE.Vector3(0, 1, 0).applyQuaternion(b.group.quaternion).normalize();
+      return {
+        id: b.id,
+        position: [b.pos.x, b.pos.y, b.pos.z] as const,
+        axis: [axis.x, axis.y, axis.z] as const,
+      };
+    }),
+  });
+  const bounce = createReefBounceController(bounceScene);
+  window.addEventListener('beforeunload', () => bounce.dispose());
 
   // 5. Silky Hydrodynamic Fish Controller + AAA Post Pipeline (SSAO + Volumetric God-Rays + Lorenzini Bio-Sense X-Ray + TAA + Dash Blur + Dome-Port Fisheye + AgX!)
   const fish = new FishSwimController();
@@ -260,7 +275,10 @@ async function boot(): Promise<void> {
       triangles: renderer.info.render.triangles,
       geometries: renderer.info.memory.geometries,
       textures: renderer.info.memory.textures,
+      programs: renderer.info.programs?.length ?? 0,
     }),
+    getBounceStats: () => bounce.stats(),
+    setBounceEnabled: (on: boolean) => bounce.setEnabled(on),
   };
 
   if (fixedPreset !== null && PRESETS[fixedPreset]) {
@@ -575,6 +593,7 @@ async function boot(): Promise<void> {
 
     atmosphere.update(elapsed, dt, camera.position);
     reef.update(elapsed, camera);
+    bounce.update(elapsed);
 
     // Subtle iris auto-exposure: brighter lift deep in the abyss, natural control looking into blazing Snell's window!
     const lookUp = Math.max(0, new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).y);

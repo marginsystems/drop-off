@@ -760,6 +760,15 @@ export class OceanMarineLife {
     titanium.push(turn(prism.reverse(),64),ring(.028,.003,.414),ring(.064,.0015,.42));
     const bodyCylGeo=mergeGeometries(titanium);
     const ledGeo=turn([[0,-.014],[.025,-.014],[.028,.003],[.025,.008],[.016,.012],[0,.013]],44);
+    const pilotRingGeo=ring(.058,.0065,.052);
+    const pilotRingMat=new THREE.MeshStandardMaterial({
+      color:0x4a160c,
+      roughness:0.35,
+      metalness:0.15,
+      emissive:new THREE.Color(0xc43114),
+      emissiveIntensity:0.9,
+    });
+    patchUnderwaterMaterial(pilotRingMat,uniforms,{causticBoost:.4,cacheTag:'uw_socket_pilot'});
     const calcite=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.91});
     patchUnderwaterMaterial(calcite,uniforms,{surface:'growth',patina:weathering,causticBoost:.82,cacheTag:'uw_limpets'});
 
@@ -841,7 +850,8 @@ export class OceanMarineLife {
       mount.set(0,1,0).applyQuaternion(bg.quaternion);
       const signal=bg.position.clone().addScaledVector(mount,.415);
       fixed.add(new THREE.Mesh(anchorGeo,darkRubberMat),new THREE.Mesh(receiverGeo,gunmetalMat),
-        new THREE.Mesh(studsGeo,weatheredBrassMat),new THREE.Mesh(fouling(532+i,true),calcite));
+        new THREE.Mesh(studsGeo,weatheredBrassMat),new THREE.Mesh(pilotRingGeo,pilotRingMat),
+        new THREE.Mesh(fouling(532+i,true),calcite));
       const base = new THREE.Mesh(baseFlangeGeo, darkRubberMat);
       const body = new THREE.Mesh(bodyCylGeo, gunmetalMat);
       const collar = new THREE.Mesh(collarGeo, weatheredBrassMat);

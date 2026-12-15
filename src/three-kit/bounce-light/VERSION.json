@@ -1,0 +1,20 @@
+{
+  "name": "@marginsystems/bounce-light",
+  "version": "0.1.0",
+  "commit": "cdb8c2fb26a63c302b9633163043db8f8f0d8375",
+  "files": [
+    "types.ts",
+    "occlusion.ts",
+    "bounce-patches.ts",
+    "pack.ts",
+    "sample.ts",
+    "bake.ts",
+    "arrival.ts",
+    "shader.ts",
+    "worker-protocol.ts",
+    "worker.ts",
+    "worker-client.ts",
+    "three-adapter.ts",
+    "index.ts"
+  ]
+}

@@ -8,6 +8,7 @@ import {
   OCEAN_OPTICS_GLSL,
   type OceanUniforms,
 } from '../render/ocean-optics.ts';
+import { REEF_BOUNCE_CUSTOM_GLSL, REEF_BOUNCE_UNIFORMS } from '../render/reef-bounce.ts';
 
 // Branches retain their attachment points at every tessellation level.
 function skeleton(table: boolean, level: number) {
@@ -125,6 +126,7 @@ export function acropora(ocean: OceanUniforms, detail: THREE.Texture, surface: T
       side: THREE.FrontSide,
       defines: table ? { FOLIOSE: 1 } : {},
       uniforms: {
+        ...REEF_BOUNCE_UNIFORMS,
         uOceanTime: ocean.uTime,
         sunDepth: ocean.sunDepth,
         animals: ocean.visitors,
@@ -152,6 +154,7 @@ export function acropora(ocean: OceanUniforms, detail: THREE.Texture, surface: T
       fragmentShader: `
         ${CARBONATE}
       ${OCEAN_OPTICS_GLSL}
+        ${REEF_BOUNCE_CUSTOM_GLSL}
         ${REEF_WATER}
         ${SWIMMER_SHADOW_GLSL}
         ${REEF_SHADOW_GLSL}
@@ -249,8 +252,9 @@ export function acropora(ocean: OceanUniforms, detail: THREE.Texture, surface: T
           #endif
           light*=coralIrradiance(P.y);
           light*=vec3(.86,.93,.91)+.64*computeOpticalCaustics(P,n,uOceanSunDir,uOceanTime,shade);
+          vec3 lit=color*light+sampleReefBounce(P,normalize(N),n,color)*coralIrradiance(P.y);
           vec3 ray=P-cameraPosition;
-          gl_FragColor=vec4(reefWater(color*light,ray,length(ray)),1.);
+          gl_FragColor=vec4(reefWater(lit,ray,length(ray)),1.);
         }`,
     }),
   };

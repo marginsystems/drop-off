@@ -119,6 +119,7 @@ export async function gardenLibrary(
           float detail=1.+closeup*(grit.z-.92)*.79;
           vec3 lit=pow(max(base,vec3(.0)),vec3(1.13))*root*detail*
              (scatter+(.45+caustic*.68)*direct)*.93;
+          lit+=sampleReefBounce(positionW,N,n,base)*root;
           vec3 color=applyBeerLambertWater(lit, positionW, n, .51*root*shade);
           vec2 at=(positionW.xz+vec2(48.,56.))/96.;
           vec3 profile=bedProfile(ground,at);

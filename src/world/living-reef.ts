@@ -11,6 +11,7 @@ import {
   OCEAN_OPTICS_GLSL,
   type OceanUniforms,
 } from '../render/ocean-optics.ts';
+import { REEF_BOUNCE_CUSTOM_GLSL, REEF_BOUNCE_UNIFORMS } from '../render/reef-bounce.ts';
 
 // Indexed coral shells from scripts/reef_heads.py. Store the projected texture
 // coordinates separately from the weight that fades into the unseen back.
@@ -63,6 +64,7 @@ export async function livingReef(ocean: OceanUniforms, floor: (x: number, z: num
     new THREE.ShaderMaterial({
       defines: crown ? { TABLE_CORAL: 1 } : {},
       uniforms: {
+        ...REEF_BOUNCE_UNIFORMS,
         uOceanTime: ocean.uTime,
         uOceanSunDir: ocean.uSunDir,
         animals: ocean.visitors,
@@ -95,6 +97,7 @@ export async function livingReef(ocean: OceanUniforms, floor: (x: number, z: num
       }`,
       fragmentShader: `
       ${OCEAN_OPTICS_GLSL}
+      ${REEF_BOUNCE_CUSTOM_GLSL}
       ${SWIMMER_SHADOW_GLSL}
       ${REEF_SHADOW_GLSL}
       ${COATING}
@@ -306,6 +309,7 @@ export async function livingReef(ocean: OceanUniforms, floor: (x: number, z: num
         float skirt=1.-smoothstep(.003,.04+.12*grain.r+.15*rock.g,height);
         lit *= mix(1.,.51+.49*smoothstep(.01,.25,height),shelf);
         lit = mix(lit,grain*(vec3(.048,.091,.105)+bed.a*.68),shelf*skirt);
+        lit += sampleReefBounce(vP,normal,facets,albedo)*(.72+.28*accessLight);
         gl_FragColor=vec4(reefWater(lit*seatShade(vP),ray,range),1.);
       }`,
     });

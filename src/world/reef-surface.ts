@@ -3,6 +3,7 @@ import { CARBONATE } from './carbonate.ts';
 import { COATING, BED_PROFILE, LIMESTONE } from './reef-coating.ts';
 import * as THREE from 'three';
 import { REEF_SHADOW_GLSL, SWIMMER_SHADOW_GLSL, OCEAN_OPTICS_GLSL, type OceanUniforms } from '../render/ocean-optics.ts';
+import { REEF_BOUNCE_CUSTOM_GLSL, REEF_BOUNCE_UNIFORMS } from '../render/reef-bounce.ts';
 
 export function reefSurface(
   uniforms: OceanUniforms,
@@ -25,6 +26,7 @@ export function reefSurface(
   return new THREE.ShaderMaterial({
     defines: { [kind.toUpperCase()]: 1 },
     uniforms: {
+      ...REEF_BOUNCE_UNIFORMS,
       uOceanTime: uniforms.uTime,
       uOceanSunDir: uniforms.uSunDir,
       animals: uniforms.visitors,
@@ -88,6 +90,7 @@ export const REEF_RADIANCE = `
     #endif
     ${CARBONATE}
       ${OCEAN_OPTICS_GLSL}
+      ${REEF_BOUNCE_CUSTOM_GLSL}
       ${SWIMMER_SHADOW_GLSL}
     #ifdef DRUM
       ${REEF_SHADOW_GLSL}
@@ -298,6 +301,7 @@ export const REEF_RADIANCE = `
       vec3 halfVec=normalize(normalize(cameraPosition-point)+uOceanSunDir);
       float spec=pow(max(dot(N,halfVec),0.),26.)*sunlight*.047;
       vec3 lit=albedo*(sunbeam+fill*ao)*(.66+.34*ao)+vec3(.67,.95,1.)*spec;
+      lit+=sampleReefBounce(point,n,N,albedo)*(.68+.32*ao);
       return applyBeerLambertWater(lit,point,N,sunlight*ao);
     }
 `;

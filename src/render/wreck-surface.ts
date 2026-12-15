@@ -169,6 +169,8 @@ export const cargoCoating = `
   vec3 arm = vec3(1.,.8,0.);
   #ifdef USE_METALNESSMAP
     arm=texture2D(metalnessMap,vMetalnessMapUv).rgb;
+  #elif defined(USE_ROUGHNESSMAP)
+    arm=texture2D(roughnessMap,vRoughnessMapUv).rgb;
   #endif
   float hardware = smoothstep(.36,.72,arm.b);
   vec3 film = oceanCrust(vUwWorldPos*1.68,wn);

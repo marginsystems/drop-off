@@ -22,6 +22,8 @@ import { createSeaUrchins, shellGravel, visibleDetails } from './reef-detail.ts'
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { REEF_SHADOW_GLSL, SWIMMER_SHADOW_GLSL, OCEAN_OPTICS_GLSL, type OceanUniforms, patchUnderwaterMaterial } from '../render/ocean-optics.ts';
+import { REEF_BOUNCE_CUSTOM_GLSL, REEF_BOUNCE_UNIFORMS } from '../render/reef-bounce.ts';
+import type { ReefBounceHullMesh } from '../render/reef-bounce-scene.ts';
 
 export interface ObstacleSphere {
   center: THREE.Vector3;
@@ -61,6 +63,13 @@ export interface OceanReefWorld {
   steer: ReturnType<typeof reefCollision>['steer'];
   autoDive: ReturnType<typeof planDive>;
   getHeight: (x: number, z: number) => number;
+  bounceWorld: {
+    readonly getHeight: (x: number, z: number) => number;
+    readonly getStoneTop: (x: number, z: number) => number;
+    readonly getProximity: (x: number, z: number) => number;
+    readonly getSunVisibility: (x: number, z: number) => number;
+    readonly hullMeshes: readonly ReefBounceHullMesh[];
+  };
   update: (time: number, camera: THREE.Camera) => void;
 }
 
@@ -275,6 +284,7 @@ function createMarineFloraTufts(
   const mat = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
     uniforms: {
+      ...REEF_BOUNCE_UNIFORMS,
       uOceanTime: uniforms.uTime,
       uOceanSunDir: uniforms.uSunDir,
       uOceanCamDepth: uniforms.uCamDepth,
@@ -322,6 +332,7 @@ function createMarineFloraTufts(
       varying vec3 vColor;
       varying float vTip;varying float leaf;
       ${OCEAN_OPTICS_GLSL}
+      ${REEF_BOUNCE_CUSTOM_GLSL}
       ${REEF_SHADOW_GLSL}
       ${SWIMMER_SHADOW_GLSL}
 
@@ -349,7 +360,8 @@ function createMarineFloraTufts(
         blade=mix(blade,vec3(.38,.28,.105),smoothstep(.62,.99,flecks)*vTip*.55);
         blade*=.90+.10*sin(vTip*54.+leaf*2.);
         vec3 lit = blade * (vec3(1.15, 1.10, 0.92) * ndl * sunSh + vec3(.24,.32,.35)*(.4+.6*ao*skyGi))
-                 + vec3(0.069,0.119,0.022)*sss;
+                 + vec3(0.069,0.119,0.022)*sss
+                 + sampleReefBounce(vWorldPos, N, N, blade) * (.45 + .55 * ao);
 
         vec3 col = applyBeerLambertWater(lit, vWorldPos, N, sunSh * mix(0.3, 1.0, ao) * 0.65);
         gl_FragColor = vec4(col, 1.0);
@@ -537,6 +549,7 @@ function createGorgonianSeaFans(
   const mat = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
     uniforms: {
+      ...REEF_BOUNCE_UNIFORMS,
       uOceanTime: uniforms.uTime,
       uOceanSunDir: uniforms.uSunDir,
       uOceanCamDepth: uniforms.uCamDepth,
@@ -590,6 +603,7 @@ function createGorgonianSeaFans(
       varying float pigment;
       varying float girth;
       ${OCEAN_OPTICS_GLSL}
+      ${REEF_BOUNCE_CUSTOM_GLSL}
       ${REEF_SHADOW_GLSL}
       ${SWIMMER_SHADOW_GLSL}
       ${REEF_WATER}
@@ -631,6 +645,7 @@ function createGorgonianSeaFans(
         vec3 lit=flesh*light*(.54+.46*contact);
         lit*=exp(-max(0.,-vWorldPos.y-7.)*vec3(.178,.089,.05));
         lit*=.87+.94*computeOpticalCaustics(vWorldPos,facet,uOceanSunDir,uOceanTime,shade);
+        lit+=sampleReefBounce(vWorldPos,N,facet,flesh)*(.54+.46*contact);
         vec3 ray=vWorldPos-cameraPosition;
         gl_FragColor=vec4(reefWater(lit,ray,length(ray)),1.);
       }
@@ -921,6 +936,7 @@ export async function buildOceanReefWorld(
     o.geometry.computeBoundingSphere();
   });
   const library = await gardenLibrary(uniforms, relief.samoa, rockNorm, relief.carbonate, {
+    ...REEF_BOUNCE_UNIFORMS,
     ground: relief.ground,
     turf: relief.turf,
     coast: { value: sandDiff },
@@ -1211,6 +1227,19 @@ export async function buildOceanReefWorld(
   fronds.name = 'Wreck_fronds';
   gltf.scene.add(fronds);
   gltf.scene.add(limestone);
+  const hullMeshes: ReefBounceHullMesh[] = [];
+  if (wreck) {
+    wreck.updateWorldMatrix(true, true);
+    for (const child of wreck.children) {
+      if (!(child instanceof THREE.Mesh)) continue;
+      const matName = Array.isArray(child.material)
+        ? child.material.map((m) => m.name).join(' ')
+        : child.material.name;
+      if (/dutch_ship|pinnace/.test(matName)) {
+        hullMeshes.push({ geometry: child.geometry, matrixWorld: child.matrixWorld.clone() });
+      }
+    }
+  }
   const drawStatic = staticReefVisibility(group,bed.hidden);
   return {
     group,
@@ -1222,6 +1251,13 @@ export async function buildOceanReefWorld(
     weathering:rockDiff,
     shelters,
     getHeight: bed.height,
+    bounceWorld: {
+      getHeight: bed.height,
+      getStoneTop: bed.stoneTop,
+      getProximity: bed.proximity,
+      getSunVisibility: bed.sunVisibility,
+      hullMeshes,
+    },
     update(_time, camera) {
       drawDetails(camera);
       drawStatic(camera);

@@ -5,6 +5,7 @@ import {
   OCEAN_OPTICS_GLSL,
   type OceanUniforms,
 } from '../render/ocean-optics.ts';
+import { REEF_BOUNCE_CUSTOM_GLSL, REEF_BOUNCE_UNIFORMS } from '../render/reef-bounce.ts';
 
 // The wall folds back into the central cavity at the rim. All tessellations
 // share the same centre lines, bends, lip heights and living attachment.
@@ -112,6 +113,7 @@ function cluster(vase: boolean, level: number) {
 export function sponges(ocean: OceanUniforms, detail: THREE.Texture, tissue: THREE.Texture, vase: boolean) {
   const mat = new THREE.ShaderMaterial({
     uniforms: {
+      ...REEF_BOUNCE_UNIFORMS,
       uOceanTime: ocean.uTime,
       uOceanSunDir: ocean.uSunDir,
       uOceanCamDepth: ocean.uCamDepth,
@@ -136,6 +138,7 @@ export function sponges(ocean: OceanUniforms, detail: THREE.Texture, tissue: THR
       }`,
     fragmentShader: `
       ${OCEAN_OPTICS_GLSL}
+      ${REEF_BOUNCE_CUSTOM_GLSL}
       ${REEF_SHADOW_GLSL}
       ${SWIMMER_SHADOW_GLSL}
       varying vec3 P,N,pigment,density,local;
@@ -187,6 +190,7 @@ export function sponges(ocean: OceanUniforms, detail: THREE.Texture, tissue: THR
         vec3 lit=tint*(sky+wrap+sun*(.52+.74*beam));
         lit*=clamp(.64+2.15*mottling+.65*canal,.26,1.84)*(1.-.64*pore);
         lit*=pow(max(density.x,.018),1.48)*(1.-.56*density.z);
+        lit+=sampleReefBounce(P,normalize(N),n,tint)*pow(max(density.x,.018),1.48);
         gl_FragColor=vec4(applyBeerLambertWater(lit,P,n,shade),1.);
       }`,
   });

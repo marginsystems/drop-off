@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   OCEAN_OPTICS_GLSL, REEF_SHADOW_GLSL, SWIMMER_SHADOW_GLSL, type OceanUniforms,
 } from '../render/ocean-optics.ts';
+import { REEF_BOUNCE_CUSTOM_GLSL, REEF_BOUNCE_UNIFORMS } from '../render/reef-bounce.ts';
 
 // Cross sections in millimetres, snout to caudal peduncle. Each has its
 // own crown, belly and half-width. The lateral line stays nearly straight.
@@ -81,6 +82,7 @@ export function pilchardSchool(ocean: OceanUniforms, count: number) {
   geometry.setAttribute('stroke',stroke);
   const material=new THREE.ShaderMaterial({
     uniforms:{
+      ...REEF_BOUNCE_UNIFORMS,
       uOceanTime:ocean.uTime, uOceanSunDir:ocean.uSunDir, uOceanCamDepth:ocean.uCamDepth,
       sunDepth:ocean.sunDepth, animals:ocean.visitors,
     },
@@ -128,6 +130,7 @@ export function pilchardSchool(ocean: OceanUniforms, count: number) {
       varying vec2 marks;
       varying float tint,skyAccess;
       ${OCEAN_OPTICS_GLSL}
+      ${REEF_BOUNCE_CUSTOM_GLSL}
       ${REEF_SHADOW_GLSL}
       ${SWIMMER_SHADOW_GLSL}
       void main(){
@@ -248,6 +251,7 @@ export function pilchardSchool(ocean: OceanUniforms, count: number) {
           c+=vec3(.19,.224,.176)*smoothstep(85.,94.,x)*exp(-.84*(lip+1.)*(lip+1.))*close;
         #endif
         c*=(.172+.178*skyAccess+sun*(.429+.784*facing))*(.76+.24*smoothstep(-.84,.57,n.y));
+        c+=sampleReefBounce(P,n,n,vec3(.48,.58,.62))*(.65+.35*skyAccess);
         gl_FragColor=vec4(applyBeerLambertWater(c,P,n,.88*sun),alpha);
       }
     `,

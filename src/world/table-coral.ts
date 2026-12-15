@@ -8,6 +8,7 @@ import {
   SWIMMER_SHADOW_GLSL,
   type OceanUniforms,
 } from '../render/ocean-optics.ts';
+import { REEF_BOUNCE_CUSTOM_GLSL, REEF_BOUNCE_UNIFORMS } from '../render/reef-bounce.ts';
 
 // Small branches grown directly on the weathered surface in reef_tips.py.
 // The final channel on the parent is the light that gets past this canopy.
@@ -30,6 +31,7 @@ export async function tableCoral(ocean: OceanUniforms, carbonate: THREE.Data3DTe
   const material = new THREE.ShaderMaterial({
     defines: { TABLE_CORAL: 1 },
     uniforms: {
+      ...REEF_BOUNCE_UNIFORMS,
       animals: ocean.visitors,
       sunDepth: ocean.sunDepth,
       uOceanTime: ocean.uTime,
@@ -57,6 +59,7 @@ export async function tableCoral(ocean: OceanUniforms, carbonate: THREE.Data3DTe
       }`,
     fragmentShader: `
       ${OCEAN_OPTICS_GLSL}
+      ${REEF_BOUNCE_CUSTOM_GLSL}
       ${REEF_SHADOW_GLSL}
       ${SWIMMER_SHADOW_GLSL}
       ${REEF_WATER}
@@ -82,6 +85,7 @@ export async function tableCoral(ocean: OceanUniforms, carbonate: THREE.Data3DTe
         vec3 lit=dye*(fill+vec3(.98,.96,.87)*diffuse*(.63+.81*lens)*sun);
         lit*=.47+.53*smoothstep(-.06,.58,light.w);
         lit*=vec3(.79,.91,1.01)+.58*computeOpticalCaustics(P,facet,uOceanSunDir,uOceanTime,sun);
+        lit+=sampleReefBounce(P,n,facet,dye)*(.75+.25*sky);
         vec3 ray=P-cameraPosition;
         gl_FragColor=vec4(reefWater(lit,ray,length(ray)),1.);
       }`,

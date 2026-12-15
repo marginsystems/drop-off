@@ -120,6 +120,7 @@ export function buildReefContact(root: THREE.Object3D, sun: THREE.Vector3, base:
   diffuse(contact, 3, scratch);
   const proximity = (x: number, z: number) => (inside(x, z) ? contact[pixel(x, z)] : 0);
   const stoneTop = (x: number, z: number) => (inside(x, z) ? upper[pixel(x, z)] : -100);
+  const sunVisibility = (x: number, z: number) => (inside(x, z) ? data[4 * pixel(x, z) + 3] / 255 : 1);
   // Concentrate tessellation under the dive path. The height query uses the
   // very same two triangles as the bed, even for centimetre-scale animals.
   const axis = (from: number, to: number, lo: number, hi: number) => {
@@ -382,6 +383,7 @@ export function buildReefContact(root: THREE.Object3D, sun: THREE.Vector3, base:
     height,
     proximity,
     stoneTop,
+    sunVisibility,
     // The projected heights are exact at texel centres. A few centimetres
     // away on a steep slope the same height can be in open water.
     supportPoint(x: number, z: number) {

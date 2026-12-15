@@ -2,6 +2,7 @@ import { foundationShade } from '../world/beacon-mounts.ts';
 import { FLOW_GLSL, type swimmerFlow } from '../world/swimmer-flow.ts';
 import { wreckSurface, wreckCoating, cargoCoating, shellSurface } from './wreck-surface.ts';
 import { swimmerSkin } from './swimmer-skin.ts';
+import { patchReefBounceMaterial } from './reef-bounce.ts';
 import { BED_PROFILE, COATING, SUN_PLANE_DEPTH } from '../world/reef-coating.ts';
 import * as THREE from 'three';
 
@@ -293,11 +294,22 @@ export function patchUnderwaterMaterial(
     if (tex) tex.anisotropy = 16;
   }
 
+  // glTF metallic-roughness maps bind the same texture to roughnessMap and
+  // metalnessMap. Reuse texelRoughness.b so each material saves a fragment
+  // texture unit and stays within WebGL2 MAX_TEXTURE_IMAGE_UNITS (16).
+  const packedMR = Boolean(mat.roughnessMap && mat.metalnessMap && mat.roughnessMap === mat.metalnessMap);
+  if (packedMR) {
+    mat.metalnessMap = null;
+  }
+  const hasCyclesLM = Boolean(lm || worldLM);
+  const hasMicro = Boolean(microMap);
+  const hasPatina = Boolean(options?.patina);
+
   const prev = mat.onBeforeCompile;
   mat.customProgramCacheKey = () =>
-    `${tag}_${access ? "baked" : cargoItem ? "cargo" : "default"}_${surface ?? 'plain'}_${lm ? 'lm' : worldLM ? 'wlm' : 'nolm'}_${microMap ? 'md' : 'nomd'}_${
+    `${tag}_${access ? "baked" : cargoItem ? "cargo" : "default"}_${surface ?? 'plain'}_${lm ? 'lm' : worldLM ? 'wlm' : 'nolm'}_${hasMicro ? 'md' : 'nomd'}_${
       boost.toFixed(2)
-    }_${encrust ? "covered":"plain"}${sediment ? "_sediment" : ""}`;
+    }_${encrust ? "covered":"plain"}${sediment ? "_sediment" : ""}${hasPatina ? "_pat" : ""}${packedMR ? "_pmr" : ""}`;
   mat.onBeforeCompile = (shader, renderer) => {
     if (prev) prev(shader, renderer);
 
@@ -309,18 +321,21 @@ export function patchUnderwaterMaterial(
     shader.uniforms.uOceanSunDir = uniforms.uSunDir;
     shader.uniforms.uOceanCamDepth = uniforms.uCamDepth;
     shader.uniforms.uCausticBoost = { value: boost };
-    shader.uniforms.uHasCyclesLM = { value: lm ? 1.0 : worldLM ? 2.0 : 0.0 };
-    shader.uniforms.tCyclesLM = { value: lm || worldLM };
-    shader.uniforms.uHasMicroDetail = { value: microMap ? 1.0 : 0.0 };
-    shader.uniforms.tMicroDetail = { value: microMap };
-    shader.uniforms.uMicroScale = { value: microScale };
-    shader.uniforms.uMicroStr = { value: microStr };
+    if (hasCyclesLM) {
+      shader.uniforms.uHasCyclesLM = { value: lm ? 1.0 : 2.0 };
+      shader.uniforms.tCyclesLM = { value: lm || worldLM };
+    }
+    if (hasMicro) {
+      shader.uniforms.tMicroDetail = { value: microMap };
+      shader.uniforms.uMicroScale = { value: microScale };
+      shader.uniforms.uMicroStr = { value: microStr };
+    }
     if(encrust) shader.uniforms.turf={value:encrust};
     if (sediment) {
       shader.uniforms.cargoBed = { value: sediment.bed };
       shader.uniforms.cargoSand = { value: sediment.sand };
     }
-    if (options?.patina) shader.uniforms.tPatina = { value: options.patina };
+    if (hasPatina) shader.uniforms.tPatina = { value: options!.patina };
     if (access) {
       shader.uniforms.timber = { value: access.boards };
       shader.uniforms.driftSand = { value: access.sand };
@@ -588,13 +603,9 @@ export function patchUnderwaterMaterial(
         ${access ? wreckSurface : ''}
         ${shellBed?'varying vec3 vProfile;':''}
         uniform float uCausticBoost;
-        uniform float uHasCyclesLM;
-        uniform sampler2D tCyclesLM;
-        uniform float uHasMicroDetail;
-        uniform sampler2D tMicroDetail;
-        uniform float uMicroScale;
-        uniform float uMicroStr;
-        uniform sampler2D tPatina;
+        ${hasCyclesLM ? 'uniform float uHasCyclesLM;\n        uniform sampler2D tCyclesLM;' : ''}
+        ${hasMicro ? 'uniform sampler2D tMicroDetail;\n        uniform float uMicroScale;\n        uniform float uMicroStr;' : ''}
+        ${hasPatina ? 'uniform sampler2D tPatina;' : ''}
         ${encrust ? COATING : ""}
         ${OCEAN_OPTICS_GLSL}
         ${receivesShadows ? REEF_SHADOW_GLSL + SWIMMER_SHADOW_GLSL : ''}`,
@@ -632,6 +643,8 @@ export function patchUnderwaterMaterial(
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.216,.15,.099)*(.17+2.42*salts),chip*.74);
           relief+=.0015*chip+.001*salts;
         ` : ''}`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        ${packedMR ? '#ifdef USE_ROUGHNESSMAP\n          metalnessFactor *= texelRoughness.b;\n        #endif' : ''}`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         ${cargoItem ? 'material.roughness = clamp(material.roughness + .12 + .17*scale, .6, .98);' : ''}
         ${housing ? 'material.roughness = clamp(material.roughness + .17*scale + .21*(pits-.5),.295,.98);' : ''}
@@ -657,7 +670,7 @@ export function patchUnderwaterMaterial(
           ${surface==='whale'?'delta += pleatSlope*(dFdx(whaleUv.x)*u+dFdy(whaleUv.x)*v);':''}
           normal = normalize(normal-sign(det)*delta/max(abs(det),1e-11));
         ` : ''}
-        if ( uHasMicroDetail > 0.5 ) {
+        ${hasMicro ? `
           float camD = length( vUwWorldPos - cameraPosition );
           float microFade = (1.0 - smoothstep( 2.4, 10.5, camD )) * uMicroStr;
           if ( microFade > 0.01 ) {
@@ -672,7 +685,7 @@ export function patchUnderwaterMaterial(
             // A flat detail normal should leave the base normal unchanged.
             normal = normalize(normal + mat3(viewMatrix)*(T*delta.x+B*delta.y)*microFade);
           }
-        }
+        ` : ''}
         ${surface==='whale'? `
           // Resolve the curve of the exposed cornea independently of the
           // lids. The head is rigid, so its axes follow yaw and bank.
@@ -696,7 +709,14 @@ export function patchUnderwaterMaterial(
           reflectedLight.directDiffuse *= exposure;
           reflectedLight.directSpecular *= exposure;
         `:''}
-        if ( uHasCyclesLM > 0.5 ) {
+        ${access ? `
+          float hullSky = .09 + .91 * pow( clamp( vSky, 0., 1. ), 2.18 );
+          reflectedLight.directDiffuse *= hullSky;
+          reflectedLight.directSpecular *= hullSky;
+          reflectedLight.indirectDiffuse *= hullSky;
+          reflectedLight.indirectSpecular *= hullSky;
+        ` : ''}
+        ${hasCyclesLM ? `
           bool isInstWorld = ( uHasCyclesLM > 1.5 );
           vec2 lmSampleUv = isInstWorld
             ? vec2(
@@ -718,14 +738,14 @@ export function patchUnderwaterMaterial(
           // Apply ray-traced Cycles contact AO & overhead ocean-sky GI visibility to indirect bounce!
           reflectedLight.indirectDiffuse *= cyclesAO * cyclesSky;
           reflectedLight.indirectSpecular *= cyclesAO * cyclesSky;
-        }`,
+        ` : ''}`,
       )
       .replace(
         '#include <dithering_fragment>',
         `
         vec3 uwNormal = normalize( vUwWorldNormal );
         float uwSunMask = 1.0;
-        if ( uHasCyclesLM > 0.5 ) {
+        ${hasCyclesLM ? `
           vec2 lmSampleUv2 = uHasCyclesLM > 1.5
             ? vec2(
                 clamp( 0.02 + 0.96 * ( ( vUwWorldPos.x + 44.0 ) / 88.0 ), 0.01, 0.99 ),
@@ -734,7 +754,7 @@ export function patchUnderwaterMaterial(
             : vCyclesUv1;
           vec3 cD2 = texture2D( tCyclesLM, lmSampleUv2 ).rgb;
           uwSunMask = smoothstep( 0.06, 0.72, cD2.r ) * mix( 0.3, 1.0, cD2.g );
-        }
+        ` : ''}
         ${receivesShadows ? 'uwSunMask *= exposure;' : ''}
         vec3 lit = gl_FragColor.rgb;
         ${surface==='instrument'?`
@@ -756,7 +776,7 @@ export function patchUnderwaterMaterial(
           // The broad underside receives dim blue fill from open water.
           lit *= 1.-.46*bellyLight;
           lit += diffuseColor.rgb*vec3(.009,.034,.059)*bellyLight;`
-          : 'lit += diffuseColor.rgb*vec3(.074,.161,.175)*bellyLight;'}
+          : 'lit += diffuseColor.rgb*vec3(.024,.055,.064)*bellyLight;'}
           ${surface==='whale'||surface==='ray'||surface==='sharkEye'?`
           // The cornea picks up a reflection of the light above the animal.
           vec3 reflection = inverseTransformDirection(reflect(-normalize(vViewPosition), normal),viewMatrix);
@@ -770,9 +790,9 @@ export function patchUnderwaterMaterial(
         ${surface==='wood'||shellBed? `
           float upLight=max(0.,uwNormal.y);
           vec3 fill=vec3(.11,.19,.23)*(.49+.40*upLight+.11*exposure);
-          lit+=diffuseColor.rgb*fill;
+          lit+=diffuseColor.rgb*fill${access ? '*hullSky' : ''};
           ${access?`
-            lit *= (.09+.91*pow(clamp(vSky,0.,1.),2.18)) * (.66+.25*upLight+.4*grit.g);
+            lit *= (.66+.25*upLight+.4*grit.g);
           `:''}
           ${cargoItem ? 'lit *= (.48+.28*arm.r+.16*upLight)*(.39+.61*smoothstep(0.,.052,gap));' : ''}
           lit=lit/(1.+lit*1.35);
@@ -790,6 +810,7 @@ export function patchUnderwaterMaterial(
         #include <dithering_fragment>`,
       );
   };
+  patchReefBounceMaterial(mat);
   mat.needsUpdate = true;
 }
 

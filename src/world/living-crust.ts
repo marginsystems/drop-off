@@ -8,6 +8,7 @@ import {
   SWIMMER_SHADOW_GLSL,
   type OceanUniforms,
 } from '../render/ocean-optics.ts';
+import { REEF_BOUNCE_CUSTOM_GLSL, REEF_BOUNCE_UNIFORMS } from '../render/reef-bounce.ts';
 
 // The outer tissue, shaded interior and holdfast are one continuous solid.
 // The two scalar channels store local sky exposure and new growth.
@@ -60,6 +61,7 @@ export function colonyTissue(
 ) {
   return new THREE.ShaderMaterial({
     uniforms: {
+      ...REEF_BOUNCE_UNIFORMS,
       uOceanTime: ocean.uTime,
       uOceanSunDir: ocean.uSunDir,
       animals: ocean.visitors,
@@ -83,6 +85,7 @@ export function colonyTissue(
     fragmentShader: `
       ${CARBONATE}
       ${OCEAN_OPTICS_GLSL}
+      ${REEF_BOUNCE_CUSTOM_GLSL}
       ${REEF_SHADOW_GLSL}
       ${REEF_WATER}
       ${SWIMMER_SHADOW_GLSL}
@@ -130,6 +133,7 @@ export function colonyTissue(
         lit*=coralIrradiance(P.y);
         vec3 ray=P-cameraPosition;
         lit*=vec3(.86,.93,.91)+.64*computeOpticalCaustics(P,crinkle,uOceanSunDir,uOceanTime,light*shade);
+        lit+=sampleReefBounce(P,n,crinkle,pigment)*(.28+.72*light)*coralIrradiance(P.y);
         gl_FragColor=vec4(reefWater(lit,ray,length(ray)),1.);
       }`,
   });

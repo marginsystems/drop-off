@@ -8,6 +8,7 @@ import {
   REEF_SHADOW_GLSL,
   type OceanUniforms,
 } from '../render/ocean-optics.ts';
+import { REEF_BOUNCE_CUSTOM_GLSL, REEF_BOUNCE_UNIFORMS } from '../render/reef-bounce.ts';
 
 const pigment = {
   Pocillopora: 0xb4535b,
@@ -60,6 +61,7 @@ export function specimenMaterial(
     return new THREE.ShaderMaterial({
       defines: name === 'Brain' ? { CUP_COLONY: 1 } : {},
       uniforms: {
+        ...REEF_BOUNCE_UNIFORMS,
         animals: ocean.visitors,
         sunDepth: ocean.sunDepth,
         uOceanTime: ocean.uTime,
@@ -97,6 +99,7 @@ export function specimenMaterial(
         }`,
       fragmentShader: `
         ${OCEAN_OPTICS_GLSL}
+        ${REEF_BOUNCE_CUSTOM_GLSL}
         ${SWIMMER_SHADOW_GLSL}
         ${REEF_SHADOW_GLSL}
         ${COATING}
@@ -192,6 +195,7 @@ export function specimenMaterial(
           vec3 lit=base*light*(.19+.81*pow(max(.001,sky),1.46));
           lit*=coralIrradiance(P.y);
           lit*=vec3(.86,.93,.91)+.64*computeOpticalCaustics(P,facet,uOceanSunDir,uOceanTime,sky*shade);
+          lit+=sampleReefBounce(P,n,facet,base)*(.72+.28*sky)*coralIrradiance(P.y);
           vec3 ray=P-cameraPosition;
           gl_FragColor=vec4(reefWater(lit,ray,length(ray)),1.);
         }`,
