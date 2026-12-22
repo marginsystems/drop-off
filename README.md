@@ -2,6 +2,8 @@
 
 [Play full screen](https://drop-off-thalassophobia.openwebarcade.com/) · [Open Web Arcade listing](https://openwebarcade.com/games/drop-off-thalassophobia)
 
+Open Web Arcade also lists other [open-source horror games you can play in a browser](https://openwebarcade.com/collections/open-source-horror-games).
+
 ![A whale passing through a school of sardines in DROP-OFF](cover.jpg)
 
 Recover five beacons from the shallows, the wrecks and the reef wall. A great white patrols the open water. Use the reef for cover or take a guided swim to explore the dive site.
