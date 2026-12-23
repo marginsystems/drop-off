@@ -39,6 +39,8 @@ export class FishSwimController {
 
   private keys = new Set<string>();
   private dragging = false;
+  private stickStrafe = 0;
+  private stickForward = 0;
 
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
   private readonly forward = new THREE.Vector3(0, 0, -1);
@@ -90,6 +92,13 @@ export class FishSwimController {
   clearInputs(): void {
     this.keys.clear();
     this.dragging = false;
+    this.setStick(0, 0);
+  }
+
+  /** A thumb stick: how hard to strafe and swim, each from -1 to 1. Works together with the keys. */
+  setStick(strafe: number, forward: number): void {
+    this.stickStrafe = strafe;
+    this.stickForward = forward;
   }
 
   setDragging(down: boolean): void {
@@ -173,6 +182,8 @@ export class FishSwimController {
       if (this.keys.has('KeyS')) fwdIn -= 1;
       if (this.keys.has('KeyD')) strafeIn += 1;
       if (this.keys.has('KeyA')) strafeIn -= 1;
+      fwdIn = THREE.MathUtils.clamp(fwdIn + this.stickForward, -1, 1);
+      strafeIn = THREE.MathUtils.clamp(strafeIn + this.stickStrafe, -1, 1);
       if (this.keys.has('KeyE')) vertIn += 1;
       if (this.keys.has('KeyQ')) vertIn -= 1;
       wantDash = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.keys.has('Space');

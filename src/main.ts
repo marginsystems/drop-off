@@ -13,6 +13,7 @@ import { buildOceanReefWorld } from './world/seabed-and-reef.ts';
 import { OceanMarineLife } from './world/marine-life.ts';
 import { FishSwimController, startPitch, startPosition } from './sim/fish-controller.ts';
 import { OceanAudio } from './audio/ocean-audio.ts';
+import { installTouchControls } from './ui/touch-controls.ts';
 
 function formatTime(sec: number): string {
   const mins = Math.floor(sec / 60);
@@ -277,6 +278,7 @@ async function boot(): Promise<void> {
       textures: renderer.info.memory.textures,
       programs: renderer.info.programs?.length ?? 0,
     }),
+    getPose: () => ({ at: camera.position.toArray(), looks: camera.getWorldDirection(new THREE.Vector3()).toArray() }),
     getBounceStats: () => bounce.stats(),
     setBounceEnabled: (on: boolean) => bounce.setEnabled(on),
   };
@@ -296,6 +298,68 @@ async function boot(): Promise<void> {
 
   let ready = false;
 
+  // Phones and tablets get thumb controls. A laptop with a touch screen gets them at its first touch.
+  let touch = false;
+  const useTouch = () => {
+    if (touch) return;
+    touch = true;
+    document.body.classList.add('touch');
+    document.getElementById('touch-controls')!.inert = !playing;
+  };
+  if (window.matchMedia('(pointer: coarse)').matches) useTouch();
+  window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') useTouch(); }, true);
+
+  const toggleBioSense = () => {
+    bioToggle = !bioToggle;
+    if (bioToggle) triggerScanPulse();
+    audio.playBioSenseToggle(bioToggle);
+    senseBtn.setAttribute('aria-pressed', String(bioToggle));
+    showToast(bioToggle ? 'LORENZINI BIO-SENSE · X-RAY THERMAL ON' : 'OPTICAL GOPRO FEED', 1500);
+  };
+  const toggleSound = () => {
+    const m = audio.toggleMute();
+    soundBtn.setAttribute('aria-pressed', String(!m));
+    showToast(m ? 'HYDROPHONE MUTED' : 'HYDROPHONE ON', 1200);
+  };
+  const resetDive = () => {
+    fish.resetSpawn();
+    post.resetHistory(camera);
+    marine.resetBeacons();
+    diveTime = 0;
+    won = false;
+    timedRun = !showcaseMode && fixedPreset === null;
+    pearlEl.textContent = `0 / ${marine.beacons.length} BEACONS`;
+    winBanner.classList.add('hidden');
+    showToast('DIVE RESET', 1200);
+  };
+
+  const senseBtn = document.getElementById('touch-sense')!;
+  const soundBtn = document.getElementById('touch-sound')!;
+  installTouchControls({
+    swim: (strafe, forward) => fish.setStick(strafe, forward),
+    // A thumb has less room than a mouse, so each pixel turns the fish further.
+    look: (dx, dy) => {
+      if (!playing || showcaseMode || fixedPreset !== null) return;
+      fish.onMouseMove(dx * 2.4, dy * 2.4, true);
+    },
+    dash: (held) => (held ? fish.onKeyDown('Space') : fish.onKeyUp('Space')),
+    wake: () => audio.resume(),
+  });
+  senseBtn.addEventListener('click', toggleBioSense);
+  soundBtn.addEventListener('click', toggleSound);
+  document.getElementById('again-btn')!.addEventListener('click', resetDive);
+
+  const controlsBtn = document.getElementById('controls-btn')!;
+  const controlsGrid = document.getElementById('controls-grid')!;
+  const showControls = (open: boolean) => {
+    controlsBtn.setAttribute('aria-expanded', String(open));
+    controlsGrid.inert = !open;
+  };
+  controlsBtn.addEventListener('click', () => showControls(controlsGrid.inert));
+  introOverlay.addEventListener('pointerdown', (e) => {
+    if (e.target instanceof HTMLElement && !e.target.closest('.controls')) showControls(false);
+  });
+
   const enterDive = () => {
     if (!playing && fixedPreset === null && !showcaseMode) fish.takePosition(camera.position);
     audio.init();
@@ -311,7 +375,13 @@ async function boot(): Promise<void> {
     hud.classList.remove('hidden');
     hud.classList.toggle('raw-cam', rawCam);
     window.setTimeout(() => hud.classList.add('swimming'), 9000);
-    canvas.requestPointerLock?.();
+    document.body.classList.add('diving');
+    if (touch) {
+      document.getElementById('touch-controls')!.inert = false;
+      window.setTimeout(() => showToast('LEFT THUMB SWIMS · RIGHT THUMB LOOKS', 4200), 1500);
+    } else {
+      canvas.requestPointerLock?.();
+    }
   };
 
   playBtn.addEventListener('click', enterDive);
@@ -327,7 +397,7 @@ async function boot(): Promise<void> {
       return;
     }
     fish.setDragging(true);
-    if (document.pointerLockElement !== canvas) {
+    if (!touch && document.pointerLockElement !== canvas) {
       canvas.requestPointerLock?.();
     }
   });
@@ -347,7 +417,7 @@ async function boot(): Promise<void> {
   window.addEventListener('keydown', (e) => {
     if (
       !playing &&
-      (e.target instanceof HTMLAnchorElement || (e.target instanceof HTMLElement && e.target.closest('details')))
+      (e.target instanceof HTMLAnchorElement || (e.target instanceof HTMLElement && e.target.closest('.controls')))
     ) return;
     if (!playing && e.code === 'Enter' && !playBtn.disabled) {
       e.preventDefault();
@@ -355,10 +425,7 @@ async function boot(): Promise<void> {
       return;
     }
     if (e.code === 'KeyV') {
-      bioToggle = !bioToggle;
-      if (bioToggle) triggerScanPulse();
-      audio.playBioSenseToggle(bioToggle);
-      showToast(bioToggle ? 'LORENZINI BIO-SENSE · X-RAY THERMAL ON' : 'OPTICAL GOPRO FEED', 1500);
+      toggleBioSense();
       return;
     }
     if (e.code === 'KeyH') {
@@ -390,20 +457,11 @@ async function boot(): Promise<void> {
       return;
     }
     if (e.code === 'KeyM') {
-      const m = audio.toggleMute();
-      showToast(m ? 'HYDROPHONE MUTED' : 'HYDROPHONE ON', 1200);
+      toggleSound();
       return;
     }
     if (e.code === 'KeyR' && playing) {
-      fish.resetSpawn();
-      post.resetHistory(camera);
-      marine.resetBeacons();
-      diveTime = 0;
-      won = false;
-      timedRun = !showcaseMode && fixedPreset === null;
-      pearlEl.textContent = `0 / ${marine.beacons.length} BEACONS`;
-      winBanner.classList.add('hidden');
-      showToast('DIVE RESET', 1200);
+      resetDive();
       return;
     }
     if (playing) hud.classList.remove('entering');

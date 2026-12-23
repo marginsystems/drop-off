@@ -17,9 +17,16 @@
         <p class="subtitle">Recover five beacons. Take cover in the reef when the shark approaches.</p>
         <button id="play-btn" disabled>Loading the reef…</button>
         <div id="load-bar-wrap"><div id="load-bar"></div></div>
-        <details>
-          <summary>Controls</summary>
-          <div class="controls-grid">
+        <div class="controls">
+          <button id="controls-btn" type="button" aria-expanded="false" aria-controls="controls-grid">Controls</button>
+          <div id="controls-grid" class="controls-grid" inert>
+            <div class="for-touch">
+              <span><b>Left thumb</b> Swim</span>
+              <span><b>Right thumb</b> Look around. Look down to dive deeper</span>
+              <span><b>Dash</b> Burst away from the shark</span>
+              <span><b>Sense</b> See what is alive nearby</span>
+            </div>
+            <div class="for-keys">
             <span><kbd>Mouse</kbd> Look</span>
             <span><kbd>W A S D</kbd> Swim</span>
             <span><kbd>Shift / Space</kbd> Dash</span>
@@ -30,10 +37,25 @@
             <span><kbd>M</kbd> Sound</span>
             <span><kbd>F</kbd> Lens</span>
             <span><kbd>R</kbd> Reset</span>
+            </div>
           </div>
-        </details>
+        </div>
       </div>
       <a class="credits" href="./reef/CREDITS.txt" target="_blank" rel="noopener">Dive credits</a>
+    </div>
+
+    <!-- Thumb controls, shown on touch screens during a dive -->
+    <div id="touch-controls" inert>
+      <div id="touch-look"></div>
+      <div id="touch-swim"></div>
+      <div id="touch-stick"><i></i></div>
+      <div id="touch-buttons">
+        <button id="touch-sense" type="button" aria-pressed="false">Sense</button>
+        <button id="touch-dash" type="button">Dash</button>
+      </div>
+      <button id="touch-sound" type="button" aria-pressed="false" aria-label="Sound">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" stroke="none"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+      </button>
     </div>
 
     <!-- Whisper-minimal dive-cam HUD (hideable with H for raw GoPro clips) -->
@@ -60,7 +82,8 @@
       <div class="win-card">
         <div class="eyebrow">SURVIVED THE DROP-OFF</div>
         <div id="win-time">00:00.0</div>
-        <p>All five beacons recovered. Press <kbd>R</kbd> to dive again or swim freely.</p>
+        <p>All five beacons recovered. <span class="for-keys">Press <kbd>R</kbd> to dive again or swim freely.</span></p>
+        <button id="again-btn" class="for-touch" type="button">Dive again</button>
       </div>
     </div>
 
