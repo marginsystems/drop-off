@@ -1,4 +1,4 @@
-import { unpack } from './packed-assets.ts';
+import { loadPicture, unpack } from './packed-assets.ts';
 import { foundationShade } from './beacon-mounts.ts';
 import { tableCoral } from './table-coral.ts';
 import { CARBONATE, loadCarbonate } from './carbonate.ts';
@@ -29,7 +29,6 @@ export async function shell(name: string) {
 }
 
 export async function livingReef(ocean: OceanUniforms, floor: (x: number, z: number) => number) {
-  const loader = new THREE.TextureLoader();
   const grown = async (name: string) => {
     const [mesh, access] = await Promise.all([shell(name + '-grown'), lightSamples(name)]);
     setAccess(mesh, access);
@@ -42,8 +41,8 @@ export async function livingReef(ocean: OceanUniforms, floor: (x: number, z: num
     grown('samoa'),
     grown('shoal'),
     grown('rampart'),
-    loader.loadAsync('./reef/flynn.webp'),
-    loader.loadAsync('./reef/samoa.webp'),
+    loadPicture('./reef/flynn.webp'),
+    loadPicture('./reef/samoa.webp'),
     stone,
   ]);
   if (tips.canopy.count !== stack.getAttribute('position').count)

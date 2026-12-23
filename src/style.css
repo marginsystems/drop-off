@@ -387,6 +387,20 @@ body.touch #again-btn { display: inline-block; }
 
 @media (max-width: 580px) { body.touch #toast { top: 58px; } }
 
+/* ?times=1, under the readouts of the dive. */
+#times {
+  position: fixed;
+  top: 104px;
+  left: max(12px, env(safe-area-inset-left));
+  z-index: 30;
+  max-width: 58vw;
+  font: 10px/1.3 ui-monospace, Menlo, monospace;
+  color: #f2f4f3;
+  text-shadow: 0 1px 3px #000;
+  white-space: pre-wrap;
+  pointer-events: none;
+}
+
 /* The short play box phones get on a game page. */
 @media (max-height: 300px) {
   #touch-stick { width: 88px; height: 88px; bottom: 12px; left: 14px; }

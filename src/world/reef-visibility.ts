@@ -1,16 +1,18 @@
 import * as THREE from 'three';
 
+export type Hidden = (eye: THREE.Vector3, target: THREE.Sphere, box?: THREE.Box3) => boolean;
+export interface Patches {
+  mesh: THREE.Mesh;
+  /** All triangles of the mesh, one patch after the other. */
+  source: Uint32Array | Uint16Array;
+  cells: { bounds: THREE.Box3; sphere: THREE.Sphere; visible: boolean; start: number; end: number }[];
+}
+
 // The asset pack combines distant objects into a single mesh for each material.
 // Partition its index buffers spatially once. This keeps the full vertex data,
 // original triangles and draw-call batching while avoiding off-screen work.
-export function staticReefVisibility(
-  root: THREE.Object3D,
-  hidden: (eye: THREE.Vector3, target: THREE.Sphere, box?: THREE.Box3) => boolean,
-) {
-  const eye = new THREE.Vector3();
-  const planes = new THREE.Frustum(),
-    clip = new THREE.Matrix4();
-  const jobs: (() => void)[] = [];
+export function patchReef(root: THREE.Object3D): Patches[] {
+  const found: Patches[] = [];
   root.traverse((m) => {
     if (!(m instanceof THREE.Mesh) || m instanceof THREE.InstancedMesh) return;
     const g: THREE.BufferGeometry = m.geometry,
@@ -22,13 +24,7 @@ export function staticReefVisibility(
       // when swimming along the lip. Keep every visible branch at full detail.
       step = m.name === 'SeabedTerrain' ? 3 : m.name === 'AcroporaBranches' ? 0.32 : 1.25;
     const keys = new Map<number, number>();
-    const cells: {
-      bounds: THREE.Box3;
-      sphere: THREE.Sphere;
-      visible: boolean;
-      start: number;
-      end: number;
-    }[] = [];
+    const cells: Patches['cells'] = [];
     const bins = new Uint16Array(index.count / 3);
     for (let j = 0; j < index.count; j += 3) {
       const i = index.getX(j);
@@ -66,7 +62,7 @@ export function staticReefVisibility(
       }
     }
     if (cells.length <= 1) return;
-    const source = index.array.slice();
+    const source = index.array.slice() as Patches['source'];
     let offset = 0;
     for (const cell of cells) {
       cell.start = offset;
@@ -81,8 +77,20 @@ export function staticReefVisibility(
       source[cell.end++] = index.getX(j + 1);
       source[cell.end++] = index.getX(j + 2);
     }
+    found.push({ mesh: m, source, cells });
+  });
+  return found;
+}
+
+export function drawPatches(patches: Patches[], hidden: Hidden) {
+  const eye = new THREE.Vector3();
+  const planes = new THREE.Frustum(),
+    clip = new THREE.Matrix4();
+  const jobs = patches.map(({ mesh: m, source, cells }) => {
+    const g: THREE.BufferGeometry = m.geometry,
+      index = g.index!;
     index.setUsage(THREE.DynamicDrawUsage);
-    jobs.push(() => {
+    return () => {
       let changed = false;
       for (const cell of cells) {
         const visible = planes.intersectsBox(cell.bounds) && !hidden(eye, cell.sphere, cell.bounds);
@@ -105,7 +113,7 @@ export function staticReefVisibility(
         index.addUpdateRange(0, n);
         index.needsUpdate = true;
       }
-    });
+    };
   });
   return (camera: THREE.Camera) => {
     eye.copy(camera.position);
@@ -208,7 +216,13 @@ export function seabedOcclusion(floor: THREE.PlaneGeometry, reefs: THREE.BufferG
     for (let i = 0; i < area.length; i++)
       if (area[i] === 1 && isFinite(minY[i])) low[i] = Math.max(low[i], minY[i]);
   }
-  return (eye: THREE.Vector3, target: THREE.Sphere, box?: THREE.Box3) => {
+  return low;
+}
+
+export function behindSeabed(low: Float32Array): Hidden {
+  const density = 4,
+    size = 96 * density;
+  return (eye, target, box) => {
     const { center: c, radius: r } = target;
     if (r > 2.5 || c.distanceToSquared(eye) < 9) return false;
     // A thin plank or rail fits a much tighter axis-aligned extent than

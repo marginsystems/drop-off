@@ -1,5 +1,5 @@
 import { SUN_PLANE_DEPTH } from './reef-coating.ts';
-import { seabedOcclusion } from './reef-visibility.ts';
+import { behindSeabed, seabedOcclusion } from './reef-visibility.ts';
 import * as THREE from 'three';
 
 type Height = (x: number, z: number) => number;
@@ -63,6 +63,57 @@ function diffuse(values: Float32Array, r: number, tmp: Float32Array) {
   }
 }
 
+/** Reads a map of the reef from above. */
+export function fromAbove(field: Float32Array): Height {
+  return (x, z) => (inside(x, z) ? field[pixel(x, z)] : -100);
+}
+
+// Concentrate tessellation under the dive path. The height query uses the
+// very same two triangles as the bed, even for centimetre-scale animals.
+export function floorLines() {
+  const axis = (from: number, to: number, lo: number, hi: number) => {
+    const a: number[] = [];
+    for (let q = from; q < to; q += q >= lo && q < hi ? 0.09375 : q < -39 || q > 39 ? 1.5 : 0.3) a.push(q);
+    a.push(to);
+    return a;
+  };
+  return {
+    xs: axis(-72, 72, -13, 13),
+    // A short horizontal run covers several times as much cliff face.
+    // Split the existing intervals, keeping the shelf vertices in place.
+    zs: axis(-72, 54, -20, 9).flatMap(z =>
+      z > -29 && z < -20.01 ? [z, z + .1, z + .2] : [z]),
+  };
+}
+
+export function floorHeight(level: (k: number) => number, base: Height, { xs, zs } = floorLines()): Height {
+  const w = xs.length,
+    h = zs.length;
+  function cell(q: number, axis: number[]) {
+    let l = 0,
+      r = axis.length - 1;
+    while (r - l > 1) {
+      const m = (l + r) >> 1;
+      if (q < axis[m]) r = m;
+      else l = m;
+    }
+    return l;
+  }
+  return (x, z) => {
+    if (x < xs[0] || x > xs[w - 1] || z < zs[0] || z > zs[h - 1]) return base(x, z);
+    const i = cell(x, xs),
+      j = cell(z, zs),
+      k = i + j * w;
+    const a = (x - xs[i]) / (xs[i + 1] - xs[i]),
+      b = (z - zs[j]) / (zs[j + 1] - zs[j]);
+    const u = level(k + 1),
+      v = level(k + w);
+    return a + b < 1
+      ? level(k) * (1 - a - b) + u * a + v * b
+      : level(k + w + 1) * (a + b - 1) + u * (1 - b) + v * (1 - a);
+  };
+}
+
 export function buildReefContact(root: THREE.Object3D, sun: THREE.Vector3, base: Height) {
   const count = size * size,
     upper = new Float32Array(count).fill(-100),
@@ -119,21 +170,9 @@ export function buildReefContact(root: THREE.Object3D, sun: THREE.Vector3, base:
   diffuse(contact, 2, scratch);
   diffuse(contact, 3, scratch);
   const proximity = (x: number, z: number) => (inside(x, z) ? contact[pixel(x, z)] : 0);
-  const stoneTop = (x: number, z: number) => (inside(x, z) ? upper[pixel(x, z)] : -100);
+  const stoneTop = fromAbove(upper);
   const sunVisibility = (x: number, z: number) => (inside(x, z) ? data[4 * pixel(x, z) + 3] / 255 : 1);
-  // Concentrate tessellation under the dive path. The height query uses the
-  // very same two triangles as the bed, even for centimetre-scale animals.
-  const axis = (from: number, to: number, lo: number, hi: number) => {
-    const a: number[] = [];
-    for (let q = from; q < to; q += q >= lo && q < hi ? 0.09375 : q < -39 || q > 39 ? 1.5 : 0.3) a.push(q);
-    a.push(to);
-    return a;
-  };
-  const xs = axis(-72, 72, -13, 13),
-    // A short horizontal run covers several times as much cliff face.
-    // Split the existing intervals, keeping the shelf vertices in place.
-    zs = axis(-72, 54, -20, 9).flatMap(z =>
-      z > -29 && z < -20.01 ? [z, z + .1, z + .2] : [z]),
+  const { xs, zs } = floorLines(),
     w = xs.length,
     h = zs.length;
   const floor = new THREE.PlaneGeometry(1, 1, w - 1, h - 1);
@@ -155,29 +194,7 @@ export function buildReefContact(root: THREE.Object3D, sun: THREE.Vector3, base:
   }
   floor.setAttribute('uv1', uv);
   floor.computeVertexNormals();
-  function cell(q: number, axis: number[]) {
-    let l = 0,
-      r = axis.length - 1;
-    while (r - l > 1) {
-      const m = (l + r) >> 1;
-      if (q < axis[m]) r = m;
-      else l = m;
-    }
-    return l;
-  }
-  const height = (x: number, z: number) => {
-    if (x < xs[0] || x > xs[w - 1] || z < zs[0] || z > zs[h - 1]) return base(x, z);
-    const i = cell(x, xs),
-      j = cell(z, zs),
-      k = i + j * w;
-    const a = (x - xs[i]) / (xs[i + 1] - xs[i]),
-      b = (z - zs[j]) / (zs[j + 1] - zs[j]);
-    const u = positions.getY(k + 1),
-      v = positions.getY(k + w);
-    return a + b < 1
-      ? positions.getY(k) * (1 - a - b) + u * a + v * b
-      : positions.getY(k + w + 1) * (a + b - 1) + u * (1 - b) + v * (1 - a);
-  };
+  const height = floorHeight((k) => positions.getY(k), base, { xs, zs });
   const data = new Uint8Array(4 * count),
     lit = new Float32Array(count),
     penumbra = new Float32Array(count);
@@ -360,7 +377,10 @@ export function buildReefContact(root: THREE.Object3D, sun: THREE.Vector3, base:
     sunMap.needsUpdate = true;
     shadeStone();
   }
+  const cover = seabedOcclusion(floor, coral);
   return {
+    /** What the lookups read, to save them for a phone. */
+    fields: { upper, cover, levels: positions },
     sunMap,
     debris,
     shadeGardens,
@@ -377,7 +397,7 @@ export function buildReefContact(root: THREE.Object3D, sun: THREE.Vector3, base:
       project(geo, growth[1], dx, dz);
       rocks.push(geo);
     },
-    hidden: seabedOcclusion(floor, coral),
+    hidden: behindSeabed(cover),
     map,
     floor,
     height,

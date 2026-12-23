@@ -40,6 +40,12 @@ npm run dev
 
 Open http://localhost:5196/ in your browser. Stop the dev server before using `npm run preview` on the same port. Run `npm run build` to type-check and create the static site in `dist/`. The built site works under a subdirectory. Serve it over HTTP.
 
+## Phones and tablets
+
+A phone's browser closes a page that takes too much memory, and building the reef would hold up its page for over a minute. So a coarse pointer gets the same reef from `public/phone/`: smaller pictures, and the finished reef with fewer triangles, which only has to be unpacked (`src/world/ready-reef.ts`). It also draws fewer pixels and half the sardines (`src/phone.ts`). `?phone=1` shows that version on a computer and `?phone=0` shows the full one on a phone. `?times=1` writes on the page what each step of loading took there, the frames per second and how long a fixed loop of a million steps takes. The steps are in `window.__loadTimes` too.
+
+After changing a picture or a model, run `node tools/phone-pictures.mjs`, which needs `ffmpeg` and `basisu`. After that, and after any change to how the reef is built or shaded, run `node --experimental-strip-types tools/phone-reef.mjs`. `npm test` fails when the saved reef is not the one the game would build.
+
 ## Assets and code
 
 The game uses TypeScript and Three.js. The scene is rendered in real time. The reef, animal models and lighting data in `public/` are the runtime assets. The decoder in `src/world/packed-assets.ts` restores Zstandard-compressed byte planes, integer indices and vertex attributes. The loader retains triangle order for baked lighting and collision. The asset test reconstructs the scene and checks indices and beacon count without starting a browser or sound.

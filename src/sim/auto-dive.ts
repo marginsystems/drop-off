@@ -3,19 +3,20 @@ import type { BeaconDef, ObstacleSphere } from '../world/seabed-and-reef.ts';
 
 // The two horizontal oscillations complete 20 and 17 cycles respectively.
 // Plan along that whole loop so the climb starts before the next outcrop.
-export function planDive(
+const turn = 40 * Math.PI,
+  rate = 0.14,
+  count = 4480;
+const east = (t: number) => Math.sin(t) * 8.5;
+const south = (t: number) => -3.5 + Math.cos(t * 0.85) * 10.5;
+const cruise = (t: number, z: number) => -5.8 - Math.max(0, -z - 5) * 0.72 + Math.sin(t * 1.7) * 1.6;
+
+export function planHeights(
   clearance: (x: number, z: number) => number,
   plants: ObstacleSphere[],
   beacons: BeaconDef[],
 ) {
-  const turn = 40 * Math.PI,
-    rate = 0.14,
-    count = 4480;
   const step = turn / (count * rate);
   const heights = new Float32Array(count);
-  const east = (t: number) => Math.sin(t) * 8.5;
-  const south = (t: number) => -3.5 + Math.cos(t * 0.85) * 10.5;
-  const cruise = (t: number, z: number) => -5.8 - Math.max(0, -z - 5) * 0.72 + Math.sin(t * 1.7) * 1.6;
   const objects = plants.concat(
     beacons.map(({ pos }) => ({
       center: new THREE.Vector3(...pos),
@@ -49,6 +50,10 @@ export function planDive(
       heights[i] = sum / 7;
     }
   }
+  return heights;
+}
+
+export function diveAlong(heights: Float32Array) {
   return (seconds: number, position: THREE.Vector3, target: THREE.Vector3) => {
     const t = (seconds * rate) % turn,
       sample = (t * count) / turn,

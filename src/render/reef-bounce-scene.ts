@@ -578,6 +578,18 @@ function collectBeaconLights(
   }
 }
 
+/** Where each beacon shines, and along which axis. */
+export function beaconLamps(beacons: readonly { id: string; pos: THREE.Vector3; group: THREE.Object3D }[]) {
+  return beacons.map((b) => {
+    const axis = new THREE.Vector3(0, 1, 0).applyQuaternion(b.group.quaternion).normalize();
+    return {
+      id: b.id,
+      position: [b.pos.x, b.pos.y, b.pos.z] as const,
+      axis: [axis.x, axis.y, axis.z] as const,
+    };
+  });
+}
+
 export function buildReefBounceScene(input: ReefBounceSceneInput): BounceScene {
   const ground = buildGroundGrid(input.getHeight, input.getStoneTop);
   const blockers: BounceBox[] = [];

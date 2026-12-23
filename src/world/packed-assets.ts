@@ -1,51 +1,64 @@
-import { decompress } from 'fzstd';
+import * as THREE from 'three';
 import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+import type { Unpacker } from './phone-files.ts';
+import { unpack } from './unpack.ts';
 
-// Arrays are stored by byte plane, delta-coded per component. The same
-// vertex order connects the original triangles, light maps and collision.
-type Plane = [count: number, channels: number, bytes: number, low?: number[], step?: number[]];
+export { unpack };
 
-export function unpack(source: Uint8Array): ArrayBuffer {
-  const data = decompress(source);
-  let pos = 4 + new DataView(data.buffer, data.byteOffset).getUint32(0, true);
-  const [size, rows]: [number, (number | Plane)[]] =
-    JSON.parse(new TextDecoder().decode(data.subarray(4, pos)));
-  const buffer = new ArrayBuffer(size);
-  let dest = 0;
-  for (const row of rows) {
-    if (typeof row === 'number') {
-      new Uint8Array(buffer, dest, row).set(data.subarray(pos, pos + row));
-      dest += row;
-      pos += row;
-      continue;
-    }
-    const [count, channels, bytes, low, step] = row;
-    const length = count * channels;
-    const target = low ? new Float32Array(buffer, dest, length)
-      : bytes === 4 ? new Uint32Array(buffer, dest, length)
-      : bytes === 2 ? new Uint16Array(buffer, dest, length)
-      : new Uint8Array(buffer, dest, length);
-    for (let c = 0; c < channels; ++c) {
-      let x = 0;
-      const scale = step?.[c] ?? 1, base = low?.[c] ?? 0;
-      const mask = bytes === 1 ? 255 : bytes === 2 ? 65535 : -1;
-      for (let i = 0, k = c; i < count; ++i, k += channels) {
-        let delta = data[pos+i];
-        if (bytes >= 2) delta |= data[pos+count+i] << 8;
-        if (bytes === 4) delta |= (data[pos+count*2+i] << 16) | (data[pos+count*3+i] << 24);
-        x = (x + delta) & mask;
-        target[k] = base + scale * x;
-      }
-      pos += bytes * count;
-    }
-    dest += target.byteLength;
-  }
-  if (pos !== data.length || dest !== size) throw Error('Incomplete dive asset');
-  return buffer;
+export interface PhoneFiles {
+  /** Its pictures stay packed on the graphics card. */
+  pictures: Pick<KTX2Loader, 'loadAsync'>;
+  unpacker: Unpacker;
+}
+let phone: PhoneFiles | undefined;
+/** From here on, load the files made for phones. */
+export function usePhoneFiles(files: PhoneFiles): void {
+  phone = files;
+}
+
+export async function loadPicture(url: string): Promise<THREE.Texture> {
+  if (!phone) return new THREE.TextureLoader().loadAsync(url);
+  const map = await phone.pictures.loadAsync(url.replace(/^\.\/(.*)\.\w+$/, './phone/$1.ktx2'));
+  // The caller names the colour space, as it does for a plain picture.
+  map.colorSpace = THREE.NoColorSpace;
+  return map;
+}
+
+export async function loadBytes(url: string): Promise<Uint8Array> {
+  const res = await fetch(url);
+  if (!res.ok) throw Error('Could not load ' + url);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+const early = new Map<string, Promise<ArrayBuffer>>();
+const model = (name: string) =>
+  phone ? loadBytes('./phone/models/' + name + '.bin').then(phone.unpacker.asset)
+    : loadBytes('./models/' + name + '.bin').then(unpack);
+/** Starts on models that are needed later. */
+export function expectModels(names: string[]): void {
+  for (const name of names) early.set(name, model(name));
 }
 
 export async function loadModel(loader: GLTFLoader, name: string) {
-  const res = await fetch('./models/' + name + '.bin');
-  if (!res.ok) throw Error('Could not load ' + name);
-  return loader.parseAsync(unpack(new Uint8Array(await res.arrayBuffer())), '');
+  if (phone) loader.setKTX2Loader(phone.pictures as KTX2Loader);
+  const data = await (early.get(name) ?? model(name));
+  early.delete(name);
+  return loader.parseAsync(data, '');
+}
+
+// Shapes a phone gets finished, instead of growing them.
+const finished = new Map<string, THREE.BufferGeometry>();
+export function bringShape(name: string, shape: THREE.BufferGeometry): void {
+  finished.set(name, shape);
+}
+/** Each call gives a shape of its own, with the same numbers behind it. */
+export function shape(name: string, grow: () => THREE.BufferGeometry): THREE.BufferGeometry {
+  const ready = finished.get(name);
+  if (!ready) return grow();
+  const own = new THREE.BufferGeometry().setIndex(ready.index);
+  for (const [key, a] of Object.entries(ready.attributes)) own.setAttribute(key, a);
+  for (const g of ready.groups) own.addGroup(g.start, g.count, g.materialIndex);
+  own.boundingSphere = ready.boundingSphere!.clone();
+  return own;
 }

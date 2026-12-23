@@ -1,6 +1,7 @@
 import type { swimmerContacts } from './swimmer-contact.ts';
 import * as THREE from 'three';
 import type { OceanUniforms } from '../render/ocean-optics.ts';
+import { LOOK } from '../phone.ts';
 import { pilchardSchool } from './pilchard.ts';
 
 const V = THREE.Vector3;
@@ -30,7 +31,8 @@ export function sardineRun(ocean:OceanUniforms, contacts:ReturnType<typeof swimm
     const i = Math.floor(t);
     return p.lerpVectors(stations[i&511],stations[(i&511)+1],t-i);
   }
-  const count=deep ? 970 : 3264;
+  const {share,size,room}=LOOK.sardines;
+  const count=(deep ? 970 : 3264)*share;
   const {mesh,signature,stroke}=pilchardSchool(ocean,count);
   let seed=deep ? 673329 : 815163;
   const random=()=> (seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
@@ -43,7 +45,7 @@ export function sardineRun(ocean:OceanUniforms, contacts:ReturnType<typeof swimm
     return {
       pos:new V(), vel:new V(), heading:new V(), dorsal:new V(0,1,0), push:new V(),
       station:new V(), angle, radius, layer, cover:0, reach:1.32+random()*1.12,
-      scale:.93+random()*.36, phase:random()*6.28, beat:random()*6.28, bank:0,
+      scale:(.93+random()*.36)*size, phase:random()*6.28, beat:random()*6.28, bank:0,
       startled:-10, lean:0, alerted:false, tilt:0,
     };
   });
@@ -184,7 +186,7 @@ export function sardineRun(ocean:OceanUniforms, contacts:ReturnType<typeof swimm
     const bounds=mesh.boundingSphere!;
     const centre=watercourse(distance,bounds.center);
     watercourse(distance+.15,current).sub(centre).setLength(pace);
-    const span=deep ? .74 : 1;
+    const span=(deep ? .74 : 1)*room;
     const stretch=1+.23*Math.sin(.47*t)+.08*Math.sin(1.17*t);
     const slope=.52*Math.sin(.41*t)+.21*Math.cos(.82*t);
     let radius2=0;
@@ -275,7 +277,7 @@ export function sardineRun(ocean:OceanUniforms, contacts:ReturnType<typeof swimm
     for(const sh of shade){
       if(!sh.w) continue;
       sh.x/=sh.w;sh.y/=sh.w;sh.z/=sh.w;
-      sh.w/=2460;
+      sh.w/=2460*share;
     }
     bounds.radius=Math.sqrt(radius2)+.17;
     mesh.instanceMatrix.needsUpdate=stroke.needsUpdate=true;

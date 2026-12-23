@@ -1,3 +1,4 @@
+import { shape } from './packed-assets.ts';
 import { seaFan } from './sea-fan.ts';
 import type { ReefContact } from './reef-contact.ts';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -382,7 +383,7 @@ export function shellGravel(mat: THREE.ShaderMaterial, bed: ReefContact, fans: T
 
 // Instance buffers cover the whole map. Submit just the small, fixed reef
 // inhabitants inside the current camera frustum, preserving each instance tint.
-export function visibleDetails(group: THREE.Group, bed: ReefContact) {
+export function visibleDetails(group: THREE.Group, bed: Pick<ReefContact, 'hidden'>) {
   const frustum = new THREE.Frustum(),
     vp = new THREE.Matrix4();
   const batches: ((camera: THREE.Camera) => void)[] = [];
@@ -401,7 +402,7 @@ export function visibleDetails(group: THREE.Group, bed: ReefContact) {
     });
     o.frustumCulled = false;
     const detail =
-      o.name === 'GorgonianSeaFans' ? new THREE.InstancedMesh(seaFan(true), o.material, o.count) : null;
+      o.name === 'GorgonianSeaFans' ? new THREE.InstancedMesh(shape('close fan', () => seaFan(true)), o.material, o.count) : null;
     if (detail) {
       detail.name = 'FanBranchDetail';
       detail.frustumCulled = false;

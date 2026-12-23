@@ -1,5 +1,7 @@
 import { waterLight, WATER_LIGHT_GLSL } from './water-light.ts';
 import { SWELL_GLSL, WATER_SCATTER_GLSL, type OceanUniforms } from './ocean-optics.ts';
+import { breath, loading } from '../load-times.ts';
+import { warmUp } from './warm-up.ts';
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -649,6 +651,8 @@ export interface OceanAAAPost {
   setSize: (w: number, h: number, pr: number) => void;
   cycleFisheye: () => number;
   resetHistory: (camera: THREE.PerspectiveCamera) => void;
+  /** Prepares the first picture without holding up the page. */
+  warmUp: (camera: THREE.PerspectiveCamera) => Promise<void>;
 }
 
 export function createOceanAAAPost(
@@ -720,6 +724,18 @@ export function createOceanAAAPost(
       cam.updateMatrixWorld(true);
       prevVP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
       hasHistory = false;
+    },
+
+    async warmUp(cam) {
+      await warmUp(renderer, cam, [['dive', scene, sceneRT], ['sense', bioScene, blurRT]], [
+        meterMat, volMat, taaMat, blurMat, bloomPass.materialHighPassFilter,
+        ...bloomPass.separableBlurMaterials, bloomPass.compositeMaterial, bloomPass.blendMaterial,
+      ], blurRT, filmMat);
+      loading('targets');
+      light.update(renderer);
+      for (const rt of [bioRT, volRT, histReadRT, histWriteRT]) renderer.initRenderTarget(rt);
+      renderer.setRenderTarget(null);
+      await breath();
     },
 
     cycleFisheye() {

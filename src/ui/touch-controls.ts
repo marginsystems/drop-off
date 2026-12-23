@@ -44,6 +44,14 @@ function follow(
   area.addEventListener('pointerup', end);
   area.addEventListener('pointercancel', end);
   area.addEventListener('lostpointercapture', end);
+  // A call or another app can take the page away without lifting the finger.
+  const letGo = () => {
+    if (finger === null) return;
+    finger = null;
+    on.up?.();
+  };
+  window.addEventListener('blur', letGo);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
 }
 
 export function installTouchControls(actions: TouchActions): void {

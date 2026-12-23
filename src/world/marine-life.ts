@@ -1,4 +1,4 @@
-import { loadModel } from './packed-assets.ts';
+import { loadModel, loadPicture, shape } from './packed-assets.ts';
 import { fitBase, fouling } from './beacon-mounts.ts';
 import { sardineRun } from './sardines.ts';
 import { chromis, CHROMIS_GLSL } from './chromis.ts';
@@ -16,7 +16,7 @@ import { getSeabedHeight, reefTop, seatOctopus, octopusSite } from './seabed-and
 import { animateSkin, swimShader, type Stroke, type Tail } from './swimming.ts';
 
 function createBlueWhale(uniforms: OceanUniforms, bend: { value: number }): THREE.Mesh {
-  const geo = blueWhaleGeometry();
+  const geo = shape('whale', blueWhaleGeometry);
   const mat = new THREE.MeshStandardMaterial({
     roughness: .61,
     metalness: 0,
@@ -911,8 +911,8 @@ export class OceanMarineLife {
       loadModel(loader, 'reef_octopus'),
       loadModel(loader, 'blue_crab'),
       loadModel(loader, 'seahorse'),
-      new THREE.TextureLoader().loadAsync('./reef/anthias.jpg'),
-      new THREE.TextureLoader().loadAsync('./reef/chromis.jpg'),
+      loadPicture('./reef/anthias.jpg'),
+      loadPicture('./reef/chromis.jpg'),
     ]);
     for (const [mesh, map] of [[this.schoolMesh, scales], [this.anthiasMesh, flank]] as const) {
       map.colorSpace = THREE.SRGBColorSpace;

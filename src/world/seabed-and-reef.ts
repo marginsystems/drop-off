@@ -1,4 +1,4 @@
-import { unpack, loadModel } from './packed-assets.ts';
+import { unpack, loadModel, loadPicture } from './packed-assets.ts';
 import { shadeTimbers } from '../render/wreck-surface.ts';
 import { mergeVertices, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { wallLedges } from './wall-ledges.ts';
@@ -6,13 +6,13 @@ import { loadCrest } from './living-crust.ts';
 import { CARBONATE } from './carbonate.ts';
 import { REEF_WATER } from './reef-coating.ts';
 import { sternLanterns } from './stern-lanterns.ts';
-import { planDive } from '../sim/auto-dive.ts';
+import { diveAlong, planHeights } from '../sim/auto-dive.ts';
 import { plantCorals, coralBases } from './coral-bases.ts';
 import { seaFan, fanNursery } from './sea-fan.ts';
 import { specimenMaterial, loadSpecimens } from './reef-specimens.ts';
-import { loadStaticLight } from './reef-light.ts';
-import { reefCollision } from './reef-collision.ts';
-import { staticReefVisibility } from './reef-visibility.ts';
+import { loadStaticLight, simplerTufts } from './reef-light.ts';
+import { collide, indexTriangles, type Collision } from './reef-collision.ts';
+import { drawPatches, patchReef } from './reef-visibility.ts';
 import { gardenLibrary, reefGardens } from './reef-gardens.ts';
 import { livingReef } from './living-reef.ts';
 import { reefColonies } from './reef-colonies.ts';
@@ -59,9 +59,9 @@ export interface OceanReefWorld {
   obstacles: ObstacleSphere[];
   shelters: ShelterZone[];
   weathering: THREE.Texture;
-  slide: ReturnType<typeof reefCollision>['slide'];
-  steer: ReturnType<typeof reefCollision>['steer'];
-  autoDive: ReturnType<typeof planDive>;
+  slide: Collision['slide'];
+  steer: Collision['steer'];
+  autoDive: ReturnType<typeof diveAlong>;
   getHeight: (x: number, z: number) => number;
   bounceWorld: {
     readonly getHeight: (x: number, z: number) => number;
@@ -71,6 +71,14 @@ export interface OceanReefWorld {
     readonly hullMeshes: readonly ReefBounceHullMesh[];
   };
   update: (time: number, camera: THREE.Camera) => void;
+  /** What tools/phone-reef.mjs saves next to the finished meshes. */
+  parts: {
+    readonly bed: ReefContact;
+    readonly gardens: ReturnType<typeof reefGardens>;
+    readonly solid: readonly THREE.Mesh[];
+    readonly sand: THREE.ShaderMaterial;
+    readonly dive: Float32Array;
+  };
 }
 
 let activeBed: ReefContact | undefined;
@@ -80,6 +88,11 @@ export const octopusSite = [.05, -1.35] as const;
 // One metre of sand around the resting animal needs finer sampling than
 // the 96 m reef map. Store ambient contact and sun visibility separately.
 let sandMaterial: THREE.ShaderMaterial | undefined;
+/** The seabed that animals rest on and keep clear of. A phone brings its own, already measured. */
+export function restOn(bed: Pick<ReefContact, 'height' | 'stoneTop'>, sand: THREE.ShaderMaterial) {
+  activeBed = bed as ReefContact;
+  sandMaterial = sand;
+}
 export function seatOctopus(points: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, pose: THREE.Matrix4) {
   if (!activeBed || !sandMaterial) return;
   const sample = new THREE.Vector3();
@@ -132,7 +145,7 @@ function erosion(x: number, y: number) {
 }
 
 // Mesh generation and contact queries share these bathymetric contours.
-function baseHeight(x: number, z: number, mounts: number[][] = []): number {
+export function baseHeight(x: number, z: number, mounts: number[][] = []): number {
   const rimCurve = -8.5 + Math.sin(x * 0.11) * 3.2 + Math.cos(x * 0.23 + 0.8) * 1.4;
   const distPastRim = rimCurve - z;
 
@@ -540,7 +553,7 @@ function createGorgonianSeaFans(
   reef: THREE.Group,
   bed: ReefContact,
   gardens: ReturnType<typeof reefGardens>,
-  occupied: ReturnType<typeof reefCollision>['occupied'],
+  occupied: Collision['occupied'],
   uniforms: OceanUniforms,
   mineral: THREE.Data3DTexture,
   obstacles: ObstacleSphere[],
@@ -801,6 +814,8 @@ async function loadCargo(file: string, names: string[]) {
 export async function buildOceanReefWorld(
   uniforms: OceanUniforms,
   onProgress?: (pct: number, label: string) => void,
+  /** Half the sides on each strand of weed, for the reef that phones get. */
+  slim = false,
 ): Promise<OceanReefWorld> {
   const group = new THREE.Group();
   group.name = 'OceanReefWorld';
@@ -812,17 +827,16 @@ export async function buildOceanReefWorld(
   const mounts = manifest.beacons.filter(b => b.pos[1] < -15).map(b => b.pos.slice());
   const terrain = (x: number, z: number) => baseHeight(x, z, mounts);
 
-  const texLoader = new THREE.TextureLoader();
   const gltfLoader = new GLTFLoader();
 
   onProgress?.(18, 'Loading the reef…');
   const [sandDiff, sandNorm, rockDiff, rockNorm, terrainLM, propsLM, gltf, relief, applyLight, scans, plankMap, branches, cask, cargo, pinnaceColour, pinnaceNormal, rockArm] = await Promise.all([
-    texLoader.loadAsync('./textures/coast_sand_01_diffuse.webp'),
-    texLoader.loadAsync('./textures/coast_sand_01_nor_gl.webp'),
-    texLoader.loadAsync('./textures/rock_pitted_mossy_diffuse.webp'),
-    texLoader.loadAsync('./textures/rock_pitted_mossy_nor_gl.webp'),
-    texLoader.loadAsync(manifest.terrainLightmap),
-    texLoader.loadAsync(manifest.propsLightmap),
+    loadPicture('./textures/coast_sand_01_diffuse.webp'),
+    loadPicture('./textures/coast_sand_01_nor_gl.webp'),
+    loadPicture('./textures/rock_pitted_mossy_diffuse.webp'),
+    loadPicture('./textures/rock_pitted_mossy_nor_gl.webp'),
+    loadPicture(manifest.terrainLightmap),
+    loadPicture(manifest.propsLightmap),
     loadModel(gltfLoader, 'reef_world').then(scene => {
       onProgress?.(65, 'Loading the reef…');
       return scene;
@@ -830,13 +844,13 @@ export async function buildOceanReefWorld(
     livingReef(uniforms, terrain),
     loadStaticLight(),
     loadSpecimens(),
-    texLoader.loadAsync('./reef/weathered-planks.webp'),
+    loadPicture('./reef/weathered-planks.webp'),
     loadCrest(),
     loadCargo('cask', ['wooden_barrels_01_barrel01']),
     loadCargo('cargo', ['treasure_chest', 'wooden_crate_01', 'wooden_bucket_01']),
-    texLoader.loadAsync('./reef/pinnace.webp'),
-    texLoader.loadAsync('./reef/pinnace-normal.webp'),
-    texLoader.loadAsync('./textures/rock_pitted_mossy_arm.webp'),
+    loadPicture('./reef/pinnace.webp'),
+    loadPicture('./reef/pinnace-normal.webp'),
+    loadPicture('./textures/rock_pitted_mossy_arm.webp'),
   ]);
   plankMap.wrapS = plankMap.wrapT = THREE.RepeatWrapping;
   plankMap.anisotropy = 8;
@@ -1133,7 +1147,8 @@ export async function buildOceanReefWorld(
   }));
 
   const instCorals = plantSpecimens(scans, tissue, obstacles);
-  const { slide, crest, occupied, steer } = reefCollision(gltf.scene);
+  const triangles = indexTriangles(gltf.scene);
+  const { slide, crest, occupied, steer } = collide(triangles);
   plantCorals(instCorals, bed, manifest.beacons.map(b => b.pos), occupied);
   group.add(instCorals);
   const buds = library.find(kind => kind.shape === 'digitate')!.mat;
@@ -1194,13 +1209,14 @@ export async function buildOceanReefWorld(
   const beds = new THREE.Mesh(fouling,shells);
   beds.name = 'Wreck_shell_beds';
   gltf.scene.add(beds);
+  const sides = slim ? 6 : 12;
   const weed = new THREE.MeshStandardMaterial({vertexColors:true, roughness:.94, envMapIntensity:.32});
   weed.onBeforeCompile = shader => {
     shader.vertexShader = 'uniform float uOceanTime;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
        float flow = sin(1.47*uOceanTime + position.x*2.47 - position.z*.82);
-       int ring = (gl_VertexID % 49) / 12;
+       int ring = (gl_VertexID % ${4 * sides + 1}) / ${sides};
        float flex = smoothstep(0.,4.,float(ring));
        transformed.xz += flex * vec2(.00114*flow, .00054*sin(position.y*3.1+uOceanTime));`,
     );
@@ -1223,7 +1239,7 @@ export async function buildOceanReefWorld(
     surface:'wood', causticBoost:.81, cacheTag:'timber_garden',
     microDetailScale:11, microDetailNormalMap:rockNorm, microDetailStrength:.78,
   });
-  const fronds = new THREE.Mesh(turf, weed);
+  const fronds = new THREE.Mesh(slim ? simplerTufts(turf) : turf, weed);
   fronds.name = 'Wreck_fronds';
   gltf.scene.add(fronds);
   gltf.scene.add(limestone);
@@ -1240,14 +1256,15 @@ export async function buildOceanReefWorld(
       }
     }
   }
-  const drawStatic = staticReefVisibility(group,bed.hidden);
+  const drawStatic = drawPatches(patchReef(group), bed.hidden);
+  const dive = planHeights((x,z) => Math.max(crest(x,z), reefTop(x,z)), livingObstacles, manifest.beacons);
   return {
     group,
     manifest,
     obstacles: livingObstacles,
     slide,
     steer,
-    autoDive: planDive((x,z) => Math.max(crest(x,z), reefTop(x,z)), livingObstacles, manifest.beacons),
+    autoDive: diveAlong(dive),
     weathering:rockDiff,
     shelters,
     getHeight: bed.height,
@@ -1263,5 +1280,6 @@ export async function buildOceanReefWorld(
       drawStatic(camera);
       gardens.update(camera);
     },
+    parts: { bed, gardens, solid: triangles.meshes, sand: seabedMat, dive },
   };
 }

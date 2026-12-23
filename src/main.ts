@@ -8,12 +8,15 @@ import {
 } from './render/ocean-optics.ts';
 import { createOceanAAAPost } from './render/aaa-post.ts';
 import { createReefBounceController } from './render/reef-bounce.ts';
-import { buildReefBounceScene } from './render/reef-bounce-scene.ts';
+import { beaconLamps, buildReefBounceScene } from './render/reef-bounce-scene.ts';
 import { buildOceanReefWorld } from './world/seabed-and-reef.ts';
 import { OceanMarineLife } from './world/marine-life.ts';
 import { FishSwimController, startPitch, startPosition } from './sim/fish-controller.ts';
 import { OceanAudio } from './audio/ocean-audio.ts';
 import { installTouchControls } from './ui/touch-controls.ts';
+import { breath, loaded, loading, showTimes } from './load-times.ts';
+import { usePhoneFiles, type PhoneFiles } from './world/packed-assets.ts';
+import { LOOK, PHONE, lensFor, pixelRatio } from './phone.ts';
 
 function formatTime(sec: number): string {
   const mins = Math.floor(sec / 60);
@@ -107,6 +110,7 @@ const PRESETS: PresetCam[] = [
 ];
 
 async function boot(): Promise<void> {
+  loading('start');
   const canvas = document.getElementById('viewport') as HTMLCanvasElement;
   const introOverlay = document.getElementById('intro-overlay')!;
   const playBtn = document.getElementById('play-btn') as HTMLButtonElement;
@@ -124,6 +128,7 @@ async function boot(): Promise<void> {
   const params = new URLSearchParams(window.location.search);
   const presetParam = params.get('preset');
   const cleanMode = params.get('clean') === '1';
+  if (params.get('times') === '1') showTimes();
 
   const setProgress = (pct: number, label?: string) => {
     loadBar.style.width = `${Math.min(100, Math.max(5, pct))}%`;
@@ -138,23 +143,27 @@ async function boot(): Promise<void> {
     stencil: false,
   });
   // Bound full-screen HDR buffer costs on high-density displays.
-  const pixelRatio = () =>
-    Math.min(
-      window.devicePixelRatio || 1,
-      2,
-      Math.max(1, Math.sqrt(4_000_000 / (window.innerWidth * window.innerHeight))),
-    );
-  renderer.setPixelRatio(pixelRatio());
+  const density = () => pixelRatio(LOOK, window.devicePixelRatio || 1, window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(density());
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping; // Handled in DomePortFisheyePass (AgX)
+  let phoneFiles: PhoneFiles | undefined;
+  if (PHONE) {
+    const [{ KTX2Loader }, { unpackBeside }] = await Promise.all([
+      import('three/examples/jsm/loaders/KTX2Loader.js'), import('./world/phone-files.ts'),
+    ]);
+    phoneFiles = { pictures: new KTX2Loader().setWorkerLimit(2).detectSupport(renderer), unpacker: unpackBeside() };
+    usePhoneFiles(phoneFiles);
+  }
 
   const scene = new THREE.Scene();
   const oceanUniforms = createOceanUniforms();
   scene.environment = createUnderwaterEnvMap(renderer, oceanUniforms.uSunDir.value);
 
   // Frame the reef optically. Keep the default lens close to 1:1 in the centre.
-  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.055, 220);
+  const baseLens = () => lensFor(PHONE, window.innerWidth / window.innerHeight);
+  const camera = new THREE.PerspectiveCamera(baseLens(), window.innerWidth / window.innerHeight, 0.055, 220);
   scene.environmentIntensity = 0.63;
   scene.add(camera);
 
@@ -171,29 +180,29 @@ async function boot(): Promise<void> {
   scene.add(createSnellsWindowSurface(oceanUniforms));
 
   // 3. Build Poly Haven Photogrammetry Seabed, Drop-Off Cliffs, Boulders, Shipwreck & Swaying Kelp
-  const reef = await buildOceanReefWorld(oceanUniforms, (pct, lbl) => setProgress(pct, lbl));
+  const reef = phoneFiles
+    ? await (await import('./world/ready-reef.ts')).readyReef(oceanUniforms, phoneFiles, setProgress)
+    : await buildOceanReefWorld(oceanUniforms, (pct, lbl) => setProgress(pct, lbl));
   scene.add(reef.group);
 
   // Marine life and five sonar beacons
   setProgress(88, 'Loading marine life…');
+  loading('animals');
+  if (PHONE) await breath();
   const marine = new OceanMarineLife(oceanUniforms, reef.manifest.beacons, reef.weathering, reef.steer);
+  loading('animal models');
   await marine.loadPhotorealCreatures(oceanUniforms);
+  phoneFiles?.unpacker.end();
+  loading('water and light');
+  if (PHONE) await breath();
   scene.add(marine.group);
   const atmosphere = createOceanAtmosphere(oceanUniforms, marine.contacts.flow);
   scene.add(atmosphere.group);
   reef.obstacles.push(...marine.contacts.samples);
   const swimContact=includeSockets(reef.slide,marine.beacons);
-  const bounceScene = buildReefBounceScene({
-    ...reef.bounceWorld,
-    beacons: marine.beacons.map((b) => {
-      const axis = new THREE.Vector3(0, 1, 0).applyQuaternion(b.group.quaternion).normalize();
-      return {
-        id: b.id,
-        position: [b.pos.x, b.pos.y, b.pos.z] as const,
-        axis: [axis.x, axis.y, axis.z] as const,
-      };
-    }),
-  });
+  const bounceScene = 'bounceScene' in reef
+    ? reef.bounceScene
+    : buildReefBounceScene({ ...reef.bounceWorld, beacons: beaconLamps(marine.beacons) });
   const bounce = createReefBounceController(bounceScene);
   window.addEventListener('beforeunload', () => bounce.dispose());
 
@@ -210,7 +219,8 @@ async function boot(): Promise<void> {
   let showcaseTime = 0;
   const showcaseLook = new THREE.Vector3();
   let cameraCut = false;
-  let lensFov = 62;
+  let lensFov = baseLens();
+  let fisheye = 0;
   let rawCam = cleanMode;
   let diveTime = 0;
   let won = false;
@@ -318,6 +328,11 @@ async function boot(): Promise<void> {
   };
   const toggleSound = () => {
     const m = audio.toggleMute();
+    // A phone unpacks the recordings when its sound is turned on.
+    if (PHONE && !m) {
+      audio.init();
+      audio.resume();
+    }
     soundBtn.setAttribute('aria-pressed', String(!m));
     showToast(m ? 'HYDROPHONE MUTED' : 'HYDROPHONE ON', 1200);
   };
@@ -362,7 +377,7 @@ async function boot(): Promise<void> {
 
   const enterDive = () => {
     if (!playing && fixedPreset === null && !showcaseMode) fish.takePosition(camera.position);
-    audio.init();
+    if (!PHONE) audio.init();
     audio.resume();
     fixedPreset = null;
     showcaseMode = false;
@@ -435,8 +450,8 @@ async function boot(): Promise<void> {
       return;
     }
     if (e.code === 'KeyF') {
-      const k = post.cycleFisheye();
-      lensFov = 62 + k * 56;
+      const k = (fisheye = post.cycleFisheye());
+      lensFov = baseLens() + k * 56;
       camera.fov = lensFov;
       camera.updateProjectionMatrix();
       post.resetHistory(camera);
@@ -471,13 +486,22 @@ async function boot(): Promise<void> {
   window.addEventListener('keyup', (e) => fish.onKeyUp(e.code));
 
   window.addEventListener('resize', () => {
-    const pr = pixelRatio();
+    const pr = density();
+    if (PHONE) camera.fov = lensFov = baseLens() + fisheye * 56;
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(pr);
     renderer.setSize(window.innerWidth, window.innerHeight);
     post.setSize(window.innerWidth, window.innerHeight, pr);
   });
+
+  if (PHONE) {
+    loading('shaders');
+    setProgress(94, 'Lighting the reef…');
+    await breath();
+    await post.warmUp(camera);
+    loading('first picture');
+  }
 
   // Main render loop
   let lastT = performance.now();
@@ -662,6 +686,7 @@ async function boot(): Promise<void> {
     post.render(elapsed, dt, camera, camDepth, dashRush, danger, targetExp, bioSmooth, scanRadius);
     if (!ready) {
       ready = true;
+      loaded();
       setProgress(100, 'Start dive');
       playBtn.disabled = false;
       introOverlay.classList.add('ready');

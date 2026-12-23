@@ -6,8 +6,11 @@ import * as THREE from 'three';
 export async function loadCarbonate() {
   const response = await fetch('./reef/carbonate.bin');
   if (!response.ok) throw Error('Missing reef surface relief');
+  return carbonateMap(new Uint8Array(unpack(new Uint8Array(await response.arrayBuffer()))));
+}
+
+export function carbonateMap(pixels: Uint8Array) {
   const side = 96;
-  const pixels = new Uint8Array(unpack(new Uint8Array(await response.arrayBuffer())));
   if (pixels.length !== 4 * side ** 3) throw Error('Invalid carbonate volume');
   const map = new THREE.Data3DTexture(pixels, side, side, side);
   map.format = THREE.RGBAFormat;

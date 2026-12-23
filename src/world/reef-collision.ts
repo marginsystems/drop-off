@@ -3,12 +3,24 @@ import * as THREE from 'three';
 // The baked obstacles are useful planting guides, but they fill the gaps
 // between rocks, above decks and under overhangs. Use the actual triangles
 // for swimming. This index is independent of the renderer's visible subset.
-export function reefCollision(root: THREE.Object3D) {
+const stride = 2.5;
+const key = (x: number, y: number, z: number) => x * 1048576 + y * 1024 + z;
+
+export interface TriangleIndex {
+  /** By cell: layer and corners of every triangle that touches it. */
+  cells: { get(id: number): ArrayLike<number> | undefined; has(id: number): boolean };
+  /** By column: the top of the wreck, and of everything. */
+  wreck: Map<number, number>;
+  crests: Map<number, number>;
+  vertices: (THREE.BufferAttribute | THREE.InterleavedBufferAttribute)[];
+  overhang: boolean[];
+}
+
+export function indexTriangles(root: THREE.Object3D) {
   const cells = new Map<number, number[]>();
   const wreck = new Map<number, number>();
   const crests = new Map<number, number>();
-  const stride = 2.5;
-  const key = (x: number, y: number, z: number) => x * 1048576 + y * 1024 + z;
+  const meshes: THREE.Mesh[] = [];
   const vertices: (THREE.BufferAttribute | THREE.InterleavedBufferAttribute)[] = [];
   const overhang: boolean[] = [];
   root.traverse((obj) => {
@@ -18,6 +30,7 @@ export function reefCollision(root: THREE.Object3D) {
     if (!geo.index) return;
     const p = geo.getAttribute('position');
     const layer = vertices.push(p) - 1;
+    meshes.push(obj);
     overhang.push(
       obj.parent?.name === 'Reef_Wreck' || (obj.name.startsWith('Coral_') && obj.name !== 'Coral_Bommie'),
     );
@@ -51,6 +64,10 @@ export function reefCollision(root: THREE.Object3D) {
           }
     }
   });
+  return { cells, wreck, crests, vertices, overhang, meshes };
+}
+
+export function collide({ cells, wreck, crests, vertices, overhang }: TriangleIndex) {
   const tri = new THREE.Triangle(),
     delta = new THREE.Vector3(),
     normal = new THREE.Vector3();
@@ -142,3 +159,5 @@ export function reefCollision(root: THREE.Object3D) {
   }
   return { slide, crest, occupied, steer };
 }
+
+export type Collision = ReturnType<typeof collide>;

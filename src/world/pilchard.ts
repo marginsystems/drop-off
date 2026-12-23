@@ -3,6 +3,7 @@ import {
   OCEAN_OPTICS_GLSL, REEF_SHADOW_GLSL, SWIMMER_SHADOW_GLSL, type OceanUniforms,
 } from '../render/ocean-optics.ts';
 import { REEF_BOUNCE_CUSTOM_GLSL, REEF_BOUNCE_UNIFORMS } from '../render/reef-bounce.ts';
+import { shape } from './packed-assets.ts';
 
 // Cross sections in millimetres, snout to caudal peduncle. Each has its
 // own crown, belly and half-width. The lateral line stays nearly straight.
@@ -76,7 +77,7 @@ function pilchard() {
 // The travelling bend changes the reflecting plane of each flank. The
 // flashes are reflections of the overhead water, never timed emissions.
 export function pilchardSchool(ocean: OceanUniforms, count: number) {
-  const geometry=pilchard();
+  const geometry=shape('sardine',pilchard);
   const stroke=new THREE.InstancedBufferAttribute(new Float32Array(count*3),3);
   stroke.setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute('stroke',stroke);

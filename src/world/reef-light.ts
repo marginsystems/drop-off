@@ -50,6 +50,36 @@ function timberGarden(data: ArrayBufferLike, offset: number, count: number) {
   return turf;
 }
 
+// Every other corner of each ring. A phone cannot tell a tuft with six sides from one with twelve.
+export function simplerTufts(turf: THREE.BufferGeometry): THREE.BufferGeometry {
+  const tufts = turf.getAttribute('position').count / 49;
+  const simpler = new THREE.BufferGeometry();
+  const corners = [...Array.from({ length: 24 }, (_, k) => 2 * k), 48];
+  for (const [name, a] of Object.entries(turf.attributes) as [string, THREE.BufferAttribute][]) {
+    const from = a.array, to = new (from.constructor as Float32ArrayConstructor)(75 * tufts);
+    for (let i = 0; i < tufts; i++)
+      corners.forEach((corner, k) => {
+        for (let j = 0; j < 3; j++) to[3 * (25 * i + k) + j] = from[3 * (49 * i + corner) + j];
+      });
+    simpler.setAttribute(name, new THREE.BufferAttribute(to, 3, a.normalized));
+  }
+  const index = new Uint32Array(126 * tufts);
+  let end = 0;
+  for (let i = 0; i < tufts; i++)
+    for (let j = 0; j < 6; j++) {
+      const next = (j + 1) % 6;
+      for (let start = 25 * i; start < 25 * i + 18; start += 6) {
+        const a = start + j, b = start + next;
+        for (const v of [a, b, a + 6, b, b + 6, a + 6]) index[end++] = v;
+      }
+      for (const v of [18 + j, 18 + next, 24]) index[end++] = 25 * i + v;
+    }
+  simpler.setIndex(new THREE.BufferAttribute(index, 1));
+  simpler.userData.tufts = true;
+  turf.dispose();
+  return simpler;
+}
+
 export async function loadStaticLight() {
   const hulls = ['hull0', 'hull1'];
   const [growth, timber, ...samples] = await Promise.all([

@@ -2,11 +2,13 @@ import { REEF_RADIANCE } from './reef-surface.ts';
 import { crabSpots } from './reef-colonies.ts';
 import { loadColonies, colonyTissue } from './living-crust.ts';
 import { sponges } from './sponges.ts';
+import { loadPicture } from './packed-assets.ts';
 import { acropora } from './acropora.ts';
 import * as THREE from 'three';
 import type { BeaconDef, ObstacleSphere } from './seabed-and-reef.ts';
 import { shell } from './living-reef.ts';
 import type { ReefContact } from './reef-contact.ts';
+import type { Hidden } from './reef-visibility.ts';
 import {
   REEF_SHADOW_GLSL,
   type OceanUniforms,
@@ -32,16 +34,15 @@ export async function gardenLibrary(
   carbonate: THREE.Data3DTexture,
   bedLayers: Record<string, THREE.IUniform>,
 ) {
-  const loader = new THREE.TextureLoader();
   const photos = new Map<string, Promise<THREE.Texture>>();
   const colonies = loadColonies();
-  const surface = loader.loadAsync('./reef/table.webp');
+  const surface = loadPicture('./reef/table.webp');
   const kinds = await Promise.all(
     species.map(async ([shape, image, r, g, b]) => {
       if (!photos.has(image))
         photos.set(
           image,
-          image === 'samoa' ? Promise.resolve(limestone) : loader.loadAsync('./reef/' + image + '.webp'),
+          image === 'samoa' ? Promise.resolve(limestone) : loadPicture('./reef/' + image + '.webp'),
         );
       const [photo, ...geos] = await Promise.all([
         photos.get(image)!,
@@ -150,7 +151,7 @@ export async function gardenLibrary(
   ];
 }
 
-type Site = { pose: THREE.Matrix4; hue: THREE.Color; size: number; center: THREE.Vector3; rooted?: boolean };
+export type Site = { pose: THREE.Matrix4; hue: THREE.Color; size: number; center: THREE.Vector3; rooted?: boolean };
 const shadowThreshold = .105;
 type Library = Awaited<ReturnType<typeof gardenLibrary>>;
 const up = new THREE.Vector3(0, 1, 0);
@@ -736,6 +737,7 @@ export function reefGardens(
   function shadeRoots(fans: THREE.InstancedMesh) {
     type Root = Pick<Site, 'center' | 'size'>;
     const feet: Root[] = anchors.slice();
+    const matrix = new THREE.Matrix4();
     for (let i = 0; i < fans.count; i++) {
       fans.getMatrixAt(i, matrix);
       feet.push({
@@ -799,37 +801,7 @@ export function reefGardens(
       return mesh;
     }),
   );
-  const frustum = new THREE.Frustum(),
-    matrix = new THREE.Matrix4(),
-    bounds = new THREE.Sphere();
-  function update(camera: THREE.Camera) {
-    frustum.setFromProjectionMatrix(
-      matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-    );
-    for (let i = 0; i < batches.length; i++) {
-      const levels = batches[i];
-      for (const mesh of levels) mesh.count = 0;
-      for (const s of sites[i]) {
-        const distance = s.center.distanceTo(camera.position);
-        if (distance - s.size > 32 || !frustum.intersectsSphere(bounds.set(s.center, s.size * 1.6))) continue;
-        if (bed.hidden(camera.position, bounds)) continue;
-        const angular = (s.size * camera.projectionMatrix.elements[5]) / Math.max(distance, 0.01);
-        const close = i >= stock ? 0.254 : i >= 8 ? 0.32 : 0.245;
-        const mesh = levels[angular > close ? 0 : angular > (i >= stock ? 0.08 : 0.092) ? 1 : 2];
-        mesh.setMatrixAt(mesh.count, s.pose);
-        mesh.setColorAt(mesh.count++, s.hue);
-      }
-      for (const mesh of levels) {
-        mesh.visible = mesh.count > 0;
-        if (!mesh.visible) continue;
-        for (const attr of [mesh.instanceMatrix, mesh.instanceColor!]) {
-          attr.clearUpdateRanges();
-          attr.addUpdateRange(0, mesh.count * attr.itemSize);
-          attr.needsUpdate = true;
-        }
-      }
-    }
-  }
+  const update = drawGardens(batches, sites, stock, bed.hidden);
   // Test the high-resolution surface even when its draw batch is empty.
   function neighbours(
     origin: THREE.Vector3,
@@ -847,5 +819,40 @@ export function reefGardens(
     return sites.some(patch => patch.some(site =>
       site.rooted && site.center.distanceToSquared(p) < (site.size + radius) ** 2));
   }
-  return { group, update, shadeRoots, neighbours, holdfasts, crowded };
+  return { group, update, shadeRoots, neighbours, holdfasts, crowded, sites, stock };
+}
+
+/** Shows the colonies in view, each at the detail its size on screen needs. */
+export function drawGardens(batches: THREE.InstancedMesh[][], sites: Site[][], stock: number, hidden: Hidden) {
+  const frustum = new THREE.Frustum(),
+    matrix = new THREE.Matrix4(),
+    bounds = new THREE.Sphere();
+  return (camera: THREE.Camera) => {
+    frustum.setFromProjectionMatrix(
+      matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    );
+    for (let i = 0; i < batches.length; i++) {
+      const levels = batches[i];
+      for (const mesh of levels) mesh.count = 0;
+      for (const s of sites[i]) {
+        const distance = s.center.distanceTo(camera.position);
+        if (distance - s.size > 32 || !frustum.intersectsSphere(bounds.set(s.center, s.size * 1.6))) continue;
+        if (hidden(camera.position, bounds)) continue;
+        const angular = (s.size * camera.projectionMatrix.elements[5]) / Math.max(distance, 0.01);
+        const close = i >= stock ? 0.254 : i >= 8 ? 0.32 : 0.245;
+        const mesh = levels[angular > close ? 0 : angular > (i >= stock ? 0.08 : 0.092) ? 1 : 2];
+        mesh.setMatrixAt(mesh.count, s.pose);
+        mesh.setColorAt(mesh.count++, s.hue);
+      }
+      for (const mesh of levels) {
+        mesh.visible = mesh.count > 0;
+        if (!mesh.visible) continue;
+        for (const attr of [mesh.instanceMatrix, mesh.instanceColor!]) {
+          attr.clearUpdateRanges();
+          attr.addUpdateRange(0, mesh.count * attr.itemSize);
+          attr.needsUpdate = true;
+        }
+      }
+    }
+  };
 }
