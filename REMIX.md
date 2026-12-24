@@ -13,7 +13,7 @@ npm test          # must stay green
 npm run build     # type check, then the finished game in dist/
 ```
 
-To publish, follow `https://openwebarcade.com/games/drop-off-thalassophobia/remix.md`. While that address answers 404, publishing remixes is not open yet; everything else here works without it.
+To publish, follow `https://openwebarcade.com/games/drop-off-thalassophobia/remix.md`.
 
 ## Change the numbers
 
@@ -178,8 +178,8 @@ export function buildCat(): THREE.Group {
 ## Keep it working
 
 - **Paths stay relative** (`./models/...`, never `/models/...`): the game runs from a subfolder. No requests to other servers, so no fonts, scripts or pictures from a CDN.
-- **No camera and no multiplayer server** in a remix. This game uses neither, and no storage.
-- **Size**: the build is 89 MB zipped and the arcade takes 95, so keep what you add under 4 MB.
+- **No camera and no multiplayer server** in a remix. This game uses neither. It saves nothing by itself, but `localStorage` works on the arcade: wrap it in `try`.
+- **Size**: the build is 89 MB zipped and the arcade takes 150, so about 60 MB are left for what you add.
 - **Phones**: open `http://localhost:5196/?phone=1` to see that version on a computer. It loads the finished reef and draws half the sardines.
 - **Looks unused, is needed**: all of `public/phone/`, `public/reef_manifest.json`, `tools/lighter-meshes.ts`, `window.__DROPOFF__` and `PRESETS` in `src/main.ts` (views for checking), `window.OWA` there (the arcade's score).
 
