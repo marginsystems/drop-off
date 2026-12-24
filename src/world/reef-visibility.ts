@@ -6,6 +6,8 @@ export interface Patches {
   /** All triangles of the mesh, one patch after the other. */
   source: Uint32Array | Uint16Array;
   cells: { bounds: THREE.Box3; sphere: THREE.Sphere; visible: boolean; start: number; end: number }[];
+  /** For a phone: the same patches with fewer triangles, for a patch that is at least so many metres away. */
+  far?: { from: number; source: Uint32Array | Uint16Array; ends: ArrayLike<number> }[];
 }
 
 // The asset pack combines distant objects into a single mesh for each material.
@@ -86,25 +88,37 @@ export function drawPatches(patches: Patches[], hidden: Hidden) {
   const eye = new THREE.Vector3();
   const planes = new THREE.Frustum(),
     clip = new THREE.Matrix4();
-  const jobs = patches.map(({ mesh: m, source, cells }) => {
+  const jobs = patches.map(({ mesh: m, source, cells, far = [] }) => {
     const g: THREE.BufferGeometry = m.geometry,
       index = g.index!;
     index.setUsage(THREE.DynamicDrawUsage);
+    const shown = new Uint8Array(cells.length);
     return () => {
       let changed = false;
-      for (const cell of cells) {
+      for (const [i, cell] of cells.entries()) {
         const visible = planes.intersectsBox(cell.bounds) && !hidden(eye, cell.sphere, cell.bounds);
         if (visible !== cell.visible) {
           cell.visible = visible;
           changed = true;
         }
+        if (!visible || !far.length) continue;
+        // A diver who floats at the limit does not make a patch go back and forth.
+        const away = cell.sphere.center.distanceTo(eye) - cell.sphere.radius;
+        let level = 0;
+        while (level < far.length && away > far[level].from - (shown[i] > level ? 0.4 : 0)) level++;
+        if (level !== shown[i]) {
+          shown[i] = level;
+          changed = true;
+        }
       }
       if (!changed && g.drawRange.count !== Infinity) return;
       let n = 0;
-      for (const cell of cells) {
+      for (const [i, cell] of cells.entries()) {
         if (!cell.visible) continue;
-        index.array.set(source.subarray(cell.start, cell.end), n);
-        n += cell.end - cell.start;
+        const less = shown[i] ? far[shown[i] - 1] : undefined;
+        const start = less ? (i ? less.ends[i - 1] : 0) : cell.start, end = less ? less.ends[i] : cell.end;
+        index.array.set((less?.source ?? source).subarray(start, end), n);
+        n += end - start;
       }
       g.setDrawRange(0, n);
       m.visible = n !== 0;

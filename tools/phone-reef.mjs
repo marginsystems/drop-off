@@ -15,7 +15,7 @@ import {unpack} from '../src/world/unpack.ts';
 import {indexTriangles} from '../src/world/reef-collision.ts';
 import {patchReef} from '../src/world/reef-visibility.ts';
 import {buildOceanReefWorld} from '../src/world/seabed-and-reef.ts';
-import {packAttributes, thinMeshes, tidy} from './lighter-meshes.ts';
+import {farther, packAttributes, thinMeshes, tidy} from './lighter-meshes.ts';
 
 const root = resolve('public'), out = resolve(root, 'phone/world');
 const level = {params: {[constants.ZSTD_c_compressionLevel]: 19}};
@@ -194,12 +194,29 @@ const places = a => {
   for (let i = 0; i < a.count; i++) flat.set([a.getX(i), a.getY(i), a.getZ(i)], 3 * i);
   return flat;
 };
+// Beyond so many metres a patch may be off by so much: about a pixel of a phone's picture.
+const DISTANT = [{from: 4.5, slack: .006}, {from: 10, slack: .014}];
+const distant = new Map(), drawn = [0, 0, 0];
 async function order(geo) {
   const patch = patches.get(geo);
   if (patch) geo.setIndex(new THREE.BufferAttribute(patch.source, 1));
   // The weed bends by the number of each corner.
   if (geo.index && !geo.userData.tufts) await tidy(geo, patch ? patch.cells.map(({start, end}) => ({start, count: end - start}))
     : geo.groups.length ? geo.groups : [{start: 0, count: geo.index.count}]);
+  if (!patch) return;
+  const spans = patch.cells.map(({start, end}) => ({start, count: end - start})), levels = [];
+  let last = geo.index.count;
+  drawn[0] += last / 3;
+  for (const [i, {from, slack}] of DISTANT.entries()) {
+    const level = await farther(geo, spans, slack);
+    // It has to save enough to be worth its download.
+    if (level.index.length < .7 * last) {
+      levels.push({from, ...level});
+      last = level.index.length;
+    }
+    drawn[i + 1] += last / 3;
+  }
+  distant.set(geo, levels);
 }
 const geometry = geo => geometries.add(geo, () => {
   const attributes = {}, stored = new Map();
@@ -227,6 +244,10 @@ const geometry = geo => geometries.add(geo, () => {
     patches: patch && {
       bounds: keep(Float32Array.from(patch.cells.flatMap(c => [...c.bounds.min.toArray(), ...c.bounds.max.toArray()])), 6),
       ends: keep(Uint32Array.from(patch.cells, c => c.end)),
+      far: distant.get(geo).map(({from, index, ends}) => {
+        part = 'far index';
+        return {from, index: triangles(index), ends: keep(ends)};
+      }),
     },
   };
 });
@@ -259,6 +280,7 @@ async function add(o, parent) {
   for (const child of o.children) await add(child, at);
 }
 await add(reef.group, -1);
+console.log('Patches close by and at', DISTANT.map(({from}) => from).join(' and '), 'metres:', drawn.map(n => Math.round(n / 1000) + 'k').join(', '), 'triangles');
 
 // ---- What swimming, the animals and the camera ask of the reef.
 subject = 'collision';
@@ -309,6 +331,8 @@ for (const [name, mesh] of [
   ['close fan', reef.group.getObjectByName('FanBranchDetail')],
   ['whale', life.group.getObjectByName('AbyssalBlueWhale')],
   ['sardine', life.group.getObjectByName('Pacific sardines')],
+  ['chromis', life.group.getObjectByName('Reef chromis')],
+  ['anthias', life.group.getObjectByName('Reef anthias')],
 ]) {
   subject = name;
   await order(mesh.geometry);
@@ -343,6 +367,7 @@ files.forEach(([from, to], i) => {
   writeFileSync(resolve(out, i + '.bin'), packed);
   total += packed.length;
 });
+for (const name of readdirSync(out)) if (parseInt(name) >= files.length) console.log('Left over from an earlier reef, delete it:', name);
 console.log('Finished reef:', nodes.length, 'objects,', rows.length, 'arrays,', files.length, 'files,', (total / 1e6).toFixed(1), 'MB');
 for (const [name, size] of [...sizes].sort((a, b) => b[1] - a[1]).slice(0, 24)) console.log(' ', (size / 1e6).toFixed(2), 'MB', name);
 

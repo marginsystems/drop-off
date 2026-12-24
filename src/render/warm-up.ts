@@ -18,6 +18,8 @@ export async function warmUp(
   passes: THREE.Material[],
   flat: THREE.WebGLRenderTarget,
   screen: THREE.Material,
+  /** Told how much of the work is done, from 0 to 1. */
+  progress: (share: number) => void,
 ): Promise<void> {
   let rested = performance.now();
   const rest = async () => {
@@ -28,6 +30,8 @@ export async function warmUp(
   const quads = new THREE.Scene(), plane = new THREE.PlaneGeometry(2, 2);
   for (const m of passes) quads.add(new THREE.Mesh(plane, m));
 
+  let far = 0;
+  const reach = (share: number) => { if (share > far) progress(far = share); };
   const built: Promise<unknown>[] = [];
   const build = async (o: Drawn, world: THREE.Scene, to: THREE.WebGLRenderTarget | null) => {
     part(called(o));
@@ -37,6 +41,7 @@ export async function warmUp(
     await rest();
   };
   const all: [string, Drawn[], THREE.Scene, THREE.WebGLRenderTarget][] = [];
+  const queue: Parameters<typeof build>[] = [];
   for (const [name, world, to] of [...worlds, ['passes', quads, flat] as const]) {
     const drawn: Drawn[] = [];
     world.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) drawn.push(o); });
@@ -45,13 +50,19 @@ export async function warmUp(
     for (const o of drawn) {
       if (materials(o).every((m) => known.has(m))) continue;
       for (const m of materials(o)) known.add(m);
-      await build(o, world, to);
+      queue.push([o, world, to]);
     }
   }
-  await build(new THREE.Mesh(plane, screen), quads, null);
+  queue.push([new THREE.Mesh(plane, screen), quads, null]);
+  let ready = 0;
+  for (const next of queue) {
+    await build(...next);
+    built[built.length - 1].then(() => reach((0.6 * ++ready) / queue.length), () => {});
+  }
   await Promise.race([Promise.all(built), new Promise((late) => setTimeout(late, 20_000))]);
 
-  const known = new Set<object>();
+  const known = new Set<object>(), objects = all.reduce((sum, [, drawn]) => sum + drawn.length, 0);
+  let sent = 0;
   for (const [name, drawn, world, to] of all) {
     loading(name + ' to the card');
     // What is out of view or not in use yet comes along. One pixel is enough.
@@ -70,6 +81,7 @@ export async function warmUp(
       to.scissor.set(0, 0, to.width, to.height);
       to.scissorTest = false;
       for (const o of group) o.layers.mask = 0;
+      reach(0.6 + (0.4 * (sent += group.length)) / objects);
       group = [];
       bytes = 0;
       fresh = false;

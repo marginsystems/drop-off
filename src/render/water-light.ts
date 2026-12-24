@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { SUN_PLANE_DEPTH } from '../world/reef-coating.ts';
 import { SWIMMER_SHADOW_GLSL, type OceanUniforms } from './ocean-optics.ts';
+import { LOOK } from '../phone.ts';
 
 // Cache the direct light reaching the water in 32 layers along the sun.
 // A column represents one ray from the surface, so a moving shadow stays
 // aligned through all the layers. The map covers the entire dive.
-const side = 256;
+const { side, turns } = LOOK.waterLight;
 const columns = /* glsl */ `
   const vec2 tiles = vec2(8.,4.);
   const vec2 origin = vec2(-64.,-86.);
@@ -58,9 +59,15 @@ export function waterLight(ocean: OceanUniforms) {
       }
     `,
   }));
+  // Only the shadows of the animals move in it. With several turns each picture draws some of its rows of layers.
+  let turn = -1;
   return {
     texture: field.texture,
     update(renderer: THREE.WebGLRenderer) {
+      const rows = (4 * side) / turns;
+      field.scissorTest = turn >= 0 && turns > 1;
+      field.scissor.set(0, Math.max(0, turn) * rows, 8 * side, field.scissorTest ? rows : 4 * side);
+      turn = (turn + 1) % turns;
       renderer.setRenderTarget(field);
       quad.render(renderer);
     },

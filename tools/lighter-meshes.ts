@@ -10,14 +10,19 @@ import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 const SLACK = 0.003;
 const FINE: Record<string, number> = {
   AcroporaBranches: 0.0015,
-  GorgonianSeaFans: 0.0012,
+  // Close to the lens a fan is drawn as FanBranchDetail.
+  GorgonianSeaFans: 0.002,
   FanBranchDetail: 0.0012,
   ReefSeaUrchins: 0.001,
-  'Pacific sardines': 0.0008,
+  'Pacific sardines': 0.0015,
+  'Reef chromis': 0.002,
+  'Reef anthias': 0.002,
   OceanMarineLife: 0.0008,
 };
 // Repeated corals are modelled a metre wide and planted at about a third of that.
 const REPEATED = 0.004;
+// Their second and third shape are drawn from a few metres away, where a pixel of a phone covers more.
+const PLANTED_AWAY: Record<string, number> = { _1: 0.006, _2: 0.012 };
 
 const UNUSED = 0xffffffff;
 
@@ -66,7 +71,7 @@ export async function thinMeshes(root: THREE.Object3D, usual = SLACK): Promise<v
     const geo: THREE.BufferGeometry = m.geometry;
     if (!geo.index || !geo.getAttribute('normal') || geo.userData.tufts) return;
     const repeated = m instanceof THREE.InstancedMesh;
-    const fine = FINE[m.name || m.parent?.name || ''];
+    const fine = FINE[m.name || m.parent?.name || ''] ?? (repeated ? PLANTED_AWAY[m.name.slice(-2)] : undefined);
     if (geo.index.count < (repeated ? (fine ? 900 : 6000) : 30000)) return;
     slacks.set(geo, (fine ?? (repeated ? REPEATED : usual)) / m.matrixWorld.getMaxScaleOnAxis());
   });
@@ -93,6 +98,33 @@ export async function thinMeshes(root: THREE.Object3D, usual = SLACK): Promise<v
     }
     geo.setIndex(new THREE.BufferAttribute(index, 1));
   }
+}
+
+/**
+ * The same surface seen from a distance, in the same spans and with the same corners. The edge of a span stays as it
+ * is, so that it meets its neighbour at any detail.
+ */
+export async function farther(
+  geo: THREE.BufferGeometry, spans: { start: number; count: number }[], slack: number,
+): Promise<{ index: Uint32Array; ends: Uint32Array }> {
+  await MeshoptSimplifier.ready;
+  const all = geo.index!.array, position = floats(geo.getAttribute('position'));
+  // The seabed reads its slope from a map instead.
+  const normal = geo.hasAttribute('normal') ? floats(geo.getAttribute('normal')) : new Float32Array(position.length);
+  const kept: number[] = [], ends = new Uint32Array(spans.length);
+  for (const [i, { start, count }] of spans.entries()) {
+    const span = Uint32Array.from(all.slice(start, start + count));
+    const corners = [...new Set(span)], own = new Map(corners.map((corner, k) => [corner, k]));
+    const pick = (from: Float32Array) => Float32Array.from(corners.flatMap((c) => [from[3 * c], from[3 * c + 1], from[3 * c + 2]]));
+    const at = pick(position), turn = (1.5 * slack) / MeshoptSimplifier.getScale(at, 3);
+    const [part] = MeshoptSimplifier.simplifyWithAttributes(
+      span.map((corner) => own.get(corner)!), at, 3, pick(normal), 3, [turn, turn, turn], null, 0, slack,
+      ['ErrorAbsolute', 'LockBorder'],
+    );
+    for (const k of part) kept.push(corners[k]);
+    ends[i] = kept.length;
+  }
+  return { index: Uint32Array.from(kept), ends };
 }
 
 /** Orders triangles and corners so that they pack small and draw fast. A triangle stays in its span. */

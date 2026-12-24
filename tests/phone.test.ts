@@ -16,6 +16,7 @@ test('a computer draws as many pixels as before', () => {
     assert.equal(pixelRatio(LOOKS.full, density, w, h), before(density, w, h));
   assert.equal(lensFor(false, 0.4), 62);
   assert.deepEqual(LOOKS.full.sardines, { share: 1, size: 1, room: 1 });
+  assert.deepEqual(LOOKS.full.waterLight, { side: 256, turns: 1, steps: 10 });
 });
 
 test('a phone or tablet never draws more pixels than its memory allows', () => {

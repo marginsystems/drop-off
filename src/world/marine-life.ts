@@ -508,7 +508,7 @@ export class OceanMarineLife {
     this.contacts.update(0, this.whale, this.manta, this.turtle, this.shark, this.tail, this.shade, this.cruise.bend.value);
 
     // Blue-green chromis and golden reef anthias.
-    const fishGeo = chromis();
+    const fishGeo = shape('chromis', chromis);
     // Two batches per species. Only the fin membranes transmit the
     // background. Opaque bodies still occlude the opposite pectoral fin.
     const shoalPaint = (color: number, metalness: number, roughness: number, causticBoost: number, silver=false) =>
@@ -574,6 +574,7 @@ export class OceanMarineLife {
     ];
     const count = 152+shoals.length*13;
     this.schoolMesh = new THREE.InstancedMesh(fishGeo, chromisMat, count);
+    this.schoolMesh.name = 'Reef chromis';
     this.schoolMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
     // Resident shoals stay near individual coral heads. Coordinates are
@@ -585,7 +586,8 @@ export class OceanMarineLife {
     ];
     const roaming=88+6*8, residents=16;
     const anthiasCount = roaming+refuges.length*residents;
-    this.anthiasMesh = new THREE.InstancedMesh(lyretail(), anthiasMat, anthiasCount);
+    this.anthiasMesh = new THREE.InstancedMesh(shape('anthias', lyretail), anthiasMat, anthiasCount);
+    this.anthiasMesh.name = 'Reef anthias';
     this.anthiasMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
     // Electric-cyan bio-spark X-Ray twin for the reef fish school!

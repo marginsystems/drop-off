@@ -2,6 +2,7 @@ import { waterLight, WATER_LIGHT_GLSL } from './water-light.ts';
 import { SWELL_GLSL, WATER_SCATTER_GLSL, type OceanUniforms } from './ocean-optics.ts';
 import { breath, loading } from '../load-times.ts';
 import { warmUp } from './warm-up.ts';
+import { LOOK } from '../phone.ts';
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -137,7 +138,7 @@ function createVolumeAndAOMaterial(
         float upBoost = mix(0.26, 1.32, smoothstep(-0.45, 0.35, rayDir.y));
 
         float jitter = mix(.5,ign(gl_FragCoord.xy + vec2(uFrameIdx * 11.3, uFrameIdx * 23.7)),.62);
-        const int STEPS = 10;
+        const int STEPS = ${LOOK.waterLight.steps};
         float stepLen = rayLen / float(STEPS);
         vec3 scatterAcc = vec3(0.0);
         vec3 radiance = vec3(0.);
@@ -652,7 +653,7 @@ export interface OceanAAAPost {
   cycleFisheye: () => number;
   resetHistory: (camera: THREE.PerspectiveCamera) => void;
   /** Prepares the first picture without holding up the page. */
-  warmUp: (camera: THREE.PerspectiveCamera) => Promise<void>;
+  warmUp: (camera: THREE.PerspectiveCamera, progress: (share: number) => void) => Promise<void>;
 }
 
 export function createOceanAAAPost(
@@ -726,11 +727,11 @@ export function createOceanAAAPost(
       hasHistory = false;
     },
 
-    async warmUp(cam) {
+    async warmUp(cam, progress) {
       await warmUp(renderer, cam, [['dive', scene, sceneRT], ['sense', bioScene, blurRT]], [
         meterMat, volMat, taaMat, blurMat, bloomPass.materialHighPassFilter,
         ...bloomPass.separableBlurMaterials, bloomPass.compositeMaterial, bloomPass.blendMaterial,
-      ], blurRT, filmMat);
+      ], blurRT, filmMat, progress);
       loading('targets');
       light.update(renderer);
       for (const rt of [bioRT, volRT, histReadRT, histWriteRT]) renderer.initRenderTarget(rt);

@@ -9,10 +9,12 @@ export function isPhone(search: string, coarse: boolean): boolean {
 }
 
 export const LOOKS = {
-  full: { ratio: 2, pixels: 4_000_000, least: 1, sardines: { share: 1, size: 1, room: 1 } },
+  full: { ratio: 2, pixels: 4_000_000, least: 1, sardines: { share: 1, size: 1, room: 1 }, waterLight: { side: 256, turns: 1, steps: 10 } },
   // Keeping sardines apart is most of what a phone works out for a picture. Half of them, a little larger and
   // closer together, still make a dense school.
-  phone: { ratio: 1.5, pixels: 720_000, least: 0, sardines: { share: 0.5, size: 1.12, room: 0.9 } },
+  // The map of the light in the water has two million pixels, three times the picture. A quarter of them, a quarter
+  // of those for each picture, still shows every beam.
+  phone: { ratio: 1.5, pixels: 720_000, least: 0, sardines: { share: 0.5, size: 1.12, room: 0.9 }, waterLight: { side: 128, turns: 4, steps: 6 } },
 };
 
 export const PHONE = typeof window !== 'undefined' &&

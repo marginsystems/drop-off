@@ -130,8 +130,10 @@ async function boot(): Promise<void> {
   const cleanMode = params.get('clean') === '1';
   if (params.get('times') === '1') showTimes();
 
+  const fill = (pct: number) => { loadBar.style.width = `${Math.min(100, Math.max(5, pct))}%`; };
+  // The shaders take a phone the longest, so there the steps before them share the first half of the bar.
   const setProgress = (pct: number, label?: string) => {
-    loadBar.style.width = `${Math.min(100, Math.max(5, pct))}%`;
+    fill(PHONE && pct < 100 ? pct * 0.55 : pct);
     if (label) playBtn.textContent = label;
   };
 
@@ -499,7 +501,7 @@ async function boot(): Promise<void> {
     loading('shaders');
     setProgress(94, 'Lighting the reef…');
     await breath();
-    await post.warmUp(camera);
+    await post.warmUp(camera, (share) => fill(52 + 47 * share));
     loading('first picture');
   }
 

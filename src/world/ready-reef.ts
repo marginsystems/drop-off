@@ -28,7 +28,7 @@ interface SavedGeometry {
   index: number | null;
   sphere: [number, number, number, number];
   groups?: [number, number, number][];
-  patches?: { bounds: number; ends: number };
+  patches?: { bounds: number; ends: number; far: { from: number; index: number; ends: number }[] };
 }
 interface Notes {
   files: number;
@@ -195,6 +195,7 @@ export async function readyReef(
     patches.push({
       mesh,
       source: mesh.geometry.index!.array.slice() as Patches['source'],
+      far: saving.far.map(({ from, index, ends: last }) => ({ from, source: arrays[index] as Uint32Array, ends: arrays[last] })),
       cells: Array.from(ends, (end, k) => {
         const box = new THREE.Box3(
           new THREE.Vector3().fromArray(bounds, 6 * k),
