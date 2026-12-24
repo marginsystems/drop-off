@@ -2,8 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { stickPush } from '../src/ui/touch-controls.ts';
 import { FishSwimController } from '../src/sim/fish-controller.ts';
+import { REMIX } from '../src/remix.config.ts';
 
 const flat = () => -40;
+// The distances below are for a push of 11.2 and a drag of 2.35. A remix may swim at another pace.
+const push = REMIX.player.swimPower / 11.2;
+const brake = REMIX.player.drag / 2.35;
+const pace = push / brake;
 const swimFor = (fish: FishSwimController, seconds: number) => {
   let state = fish.update(1 / 60, true, flat, []);
   const from = state.pos.clone();
@@ -25,14 +30,14 @@ test('the stick swims like the keys, backwards too, and stops when it is let go'
   const byKey = new FishSwimController();
   byKey.onKeyDown('KeyW');
   const stick = swimFor(byStick, 2);
-  assert.ok(stick.z < -4, `swam ${stick.z}`);
+  assert.ok(stick.z < -4 * pace, `swam ${stick.z}`);
   assert.ok(stick.distanceTo(swimFor(byKey, 2)) < 1e-6);
   byKey.setStick(0, 1);
   byKey.clearInputs();
-  assert.ok(Math.abs(swimFor(byKey, 4).z) < 2.5);
+  assert.ok(Math.abs(swimFor(byKey, 4).z) < (2.5 * pace) / brake);
   const back = new FishSwimController();
   back.setStick(0, -1);
-  assert.ok(swimFor(back, 2).z > 3);
+  assert.ok(swimFor(back, 2).z > 3 * pace);
 });
 
 test('a half push is slower than a full one, and stick plus key is not faster than either', () => {

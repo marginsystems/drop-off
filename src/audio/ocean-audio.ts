@@ -1,3 +1,5 @@
+import { REMIX } from '../remix.config.ts';
+
 /**
  * AAA Real-World Hydrophone + Foley Underwater Soundscape:
  * Streams authentic CC0 & NOAA Public Domain underwater hydrophone recordings:
@@ -58,7 +60,7 @@ export class OceanAudio {
     comp.release.value = 0.25;
 
     this.master = ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.85;
+    this.master.gain.value = this.muted ? 0 : REMIX.sound.volume;
     this.master.connect(comp).connect(ctx.destination);
 
     // 2.8-second lush deep-ocean underwater convolution reverb IR
@@ -206,7 +208,7 @@ export class OceanAudio {
   toggleMute(): boolean {
     this.muted = !this.muted;
     if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.85, this.ctx.currentTime, 0.06);
+      this.master.gain.setTargetAtTime(this.muted ? 0 : REMIX.sound.volume, this.ctx.currentTime, 0.06);
     }
     return this.muted;
   }
@@ -247,7 +249,7 @@ export class OceanAudio {
     // 3. Real NOAA / Public Domain Humpback & Blue Whale hydrophone calls echoed across the deep canyon!
     this.whaleTimer -= dt;
     if (this.whaleTimer <= 0) {
-      this.whaleTimer = 13.0 + Math.random() * 14.0;
+      this.whaleTimer = REMIX.sound.whaleCallPause + Math.random() * 14.0;
       this.playRealWhaleCall(0.42 + dNorm * 0.58);
     }
 
@@ -262,7 +264,7 @@ export class OceanAudio {
 
     // 5. Predator Great White Shark proximity dread & muffled underwater heartbeat
     if (this.dangerGain && this.dangerOsc && this.dangerOsc2) {
-      this.dangerGain.gain.setTargetAtTime(danger * danger * 0.28, t, 0.14);
+      this.dangerGain.gain.setTargetAtTime(danger * danger * REMIX.sound.dangerDrone, t, 0.14);
       this.dangerOsc.frequency.setTargetAtTime(34 + danger * 12, t, 0.14);
       this.dangerOsc2.frequency.setTargetAtTime(51.5 + danger * 17, t, 0.14);
     }
@@ -362,7 +364,7 @@ export class OceanAudio {
       osc.frequency.exponentialRampToValueAtTime(29, t + offset + 0.15);
       const g = this.ctx.createGain();
       g.gain.setValueAtTime(0.0001, t + offset);
-      g.gain.exponentialRampToValueAtTime(0.22 * danger * gainScale, t + offset + 0.018);
+      g.gain.exponentialRampToValueAtTime(REMIX.sound.heartbeat * danger * gainScale, t + offset + 0.018);
       g.gain.exponentialRampToValueAtTime(0.0001, t + offset + 0.19);
       osc.connect(g).connect(this.master);
       osc.start(t + offset);

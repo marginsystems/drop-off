@@ -14,6 +14,7 @@ import type { BeaconDef, OceanReefWorld, ShelterZone } from './seabed-and-reef.t
 import { getSeabedHeight, reefTop, seatOctopus, octopusSite } from './seabed-and-reef.ts';
 
 import { animateSkin, swimShader, type Stroke, type Tail } from './swimming.ts';
+import { REMIX } from '../remix.config.ts';
 
 function createBlueWhale(uniforms: OceanUniforms, bend: { value: number }): THREE.Mesh {
   const geo = shape('whale', blueWhaleGeometry);
@@ -377,7 +378,7 @@ export class OceanMarineLife {
   // Real CC0 5.8m Anatomical Great White Shark predator state
   private readonly shark = new THREE.Group();
   private readonly sharkBio = new THREE.Group();
-  private sharkPos = new THREE.Vector3(-4.0, -14.5, -24.0);
+  private sharkPos = new THREE.Vector3(...REMIX.shark.start);
   private sharkVel = new THREE.Vector3(2.4, 0, 0.3);
   private sharkHeading = new THREE.Vector3(1, 0, 0);
   private sharkAngle = 0;
@@ -494,7 +495,7 @@ export class OceanMarineLife {
 
     // 1c. Subtle deep jellyfish group disabled in favor of pure photorealistic documentary wildlife
     this.jellyfish = createBiolumJellyfish(uniforms);
-    this.jellyfish.group.visible = false;
+    this.jellyfish.group.visible = REMIX.animals.jellyfish;
     this.group.add(this.jellyfish.group);
 
     this.whale = createBlueWhale(uniforms, this.cruise.bend);
@@ -566,8 +567,8 @@ export class OceanMarineLife {
         };
         return mat;
       });
-    const chromisMat = shoalPaint(0x92d9ff, .18, .37, 1.34, true);
-    const anthiasMat = shoalPaint(0xf7e9ed, .15, .40, 1.35);
+    const chromisMat = shoalPaint(REMIX.animals.chromisColor, .18, .37, 1.34, true);
+    const anthiasMat = shoalPaint(REMIX.animals.anthiasColor, .15, .40, 1.35);
     const shoals = [
       [-23,-3.2,3],[-17,-5.2,13],[14,-3.6,10],[23,-3.6,1],[31,-4.1,-12],
       [-28,-7,-10],[-13,-12,-23],[1,-16,-22],[17,-16,-22],[-5,-29,-26],[14,-35,-32],
@@ -865,7 +866,7 @@ export class OceanMarineLife {
       const led = new THREE.Mesh(ledGeo, ledMat);
       led.position.y = 0.415;
 
-      const ledLight = new THREE.PointLight(0xff381e, 0.0, 4.2, 2.0);
+      const ledLight = new THREE.PointLight(REMIX.beacons.lightColor, 0.0, 4.2, 2.0);
       ledLight.position.set(0, 0.50, 0);
 
       bg.name=def.id;
@@ -876,7 +877,7 @@ export class OceanMarineLife {
 
       this.beacons.push({
         id: def.id,
-        label: def.label,
+        label: REMIX.beacons.names[def.id] ?? def.label,
         depthLabel: `${Math.abs(bg.position.y).toFixed(1)} M`,
         pos: signal,
         collected: false,
@@ -1021,8 +1022,8 @@ export class OceanMarineLife {
     this.shark.add(sharkGltf.scene);
     const sharkBioMat = createBioXRayMaterial(
       uniforms,
-      new THREE.Color(1.25, 0.10, 0.02),
-      new THREE.Color(2.25, 0.42, 0.05),
+      new THREE.Color(...REMIX.shark.glow),
+      new THREE.Color(...REMIX.shark.glowEdge),
       3.8,
       { stroke: 'shark', tail: this.tail, heartbeat: true, depthTest: false },
     );
@@ -1131,7 +1132,7 @@ export class OceanMarineLife {
       if (this.beaconBioRings[i]) this.beaconBioRings[i].visible = true;
     }
     this.tail.turn.value = 0;
-    this.sharkPos.set(-4.0, -14.5, -24.0);
+    this.sharkPos.set(...REMIX.shark.start);
     this.sharkState = 'patrol';
     this.sharkRetreatTimer = 0;
   }
@@ -1168,7 +1169,7 @@ export class OceanMarineLife {
     // 1. Check if player is tucked safely in a reef crevice, boulder overhang, shipwreck, or shallow shelf
     let inShelter: string | null = null;
     if (playerPos.y > -7.2 && playerPos.z > -8.5) {
-      inShelter = 'SHALLOW REEF';
+      inShelter = REMIX.zones.shallows;
     } else {
       for (const sh of shelters) {
         if (playerPos.distanceTo(sh.center) < sh.radius) {
@@ -1184,7 +1185,7 @@ export class OceanMarineLife {
     {
       // Ease into the dive. Gain a little speed on the power stroke and coast through recovery.
       const beat = time * 1.61 + .22 * Math.sin(.77 * time);
-      this.mantaPace += ((passiveMode ? .048 : .082) - this.mantaPace) * (1 - Math.exp(-1.6 * dt));
+      this.mantaPace += ((passiveMode ? .048 : REMIX.animals.mantaSpeed) - this.mantaPace) * (1 - Math.exp(-1.6 * dt));
       this.mantaAngle += dt * this.mantaPace * (1 - .079 * Math.cos(beat - 2.64));
       const mx = Math.sin(this.mantaAngle) * 13.5;
       const mz = -8.05 + Math.cos(this.mantaAngle) * 8.9;
@@ -1198,7 +1199,7 @@ export class OceanMarineLife {
       this.manta.rotateZ(-.095 - .275 * Math.sin(this.mantaAngle) ** 2 + .038 * Math.sin(.38 * time - .6));
 
       // 2c. Update 1.35m Loggerhead Sea Turtle cruising calmly over the sunlit coral reef shelf!
-      this.turtleAngle+=dt*(passiveMode?.052:.139)*(.92+.17*Math.cos(time*.63));
+      this.turtleAngle+=dt*(passiveMode?.052:REMIX.animals.turtleSpeed)*(.92+.17*Math.cos(time*.63));
       const t=this.turtleAngle, u=t/(2*Math.PI);
       const next=this.turtleTrack.getPoint((u+.012)%1);
       this.turtleTrack.getPoint(u%1,this.turtle.position);
@@ -1211,7 +1212,7 @@ export class OceanMarineLife {
     // A swimmer entering the den's reach provokes one short display. It
     // subsides if they linger. Backing out a little will not retrigger it.
     const range = this.octopus.position.distanceTo(playerPos);
-    if (!this.alert && range < 1.13) {
+    if (!this.alert && range < REMIX.animals.octopusShyness) {
       this.alert = true;
       this.displayAge = 0;
     }
@@ -1264,7 +1265,7 @@ export class OceanMarineLife {
 
     const playerExposed = !passiveMode && !inShelter && (playerPos.z < -7.5 || playerPos.y < -10.5);
     const distToPlayer = this.sharkPos.distanceTo(playerPos);
-    const detectRange = 24.0 + playerDash * 9.0;
+    const detectRange = REMIX.shark.sight + playerDash * REMIX.shark.dashNoise;
 
     if (this.sharkState !== 'retreat') {
       if (playerExposed && distToPlayer < detectRange) {
@@ -1282,13 +1283,13 @@ export class OceanMarineLife {
     if (this.sharkState === 'stalk') {
       targetPos = playerPos.clone();
       // Accelerate menacingly as it closes in!
-      desiredSpeed = distToPlayer < 10 ? 5.6 : 4.2;
-      turnRate = 1.9;
+      desiredSpeed = distToPlayer < REMIX.shark.rushDistance ? REMIX.shark.rushSpeed : REMIX.shark.huntSpeed;
+      turnRate = REMIX.shark.huntTurn;
       beat = 3.6;
       amplitude = 0.72;
     } else if (this.sharkState === 'retreat') {
       targetPos = new THREE.Vector3(Math.sin(time * 0.3) * 18, -19.0, -34.0);
-      desiredSpeed = 4.6;
+      desiredSpeed = REMIX.shark.retreatSpeed;
       turnRate = 1.6;
       beat = 3.0;
       amplitude = 0.62;
@@ -1296,12 +1297,12 @@ export class OceanMarineLife {
       // Haunting figure-8 patrol just beyond the drop-off ledge (-14m .. -30m)
       this.sharkAngle += dt * 0.16;
       targetPos = new THREE.Vector3(
-        Math.sin(this.sharkAngle) * 18.0,
-        -12.5 - (Math.sin(this.sharkAngle * 1.7) * 0.5 + 0.5) * 9.5,
+        Math.sin(this.sharkAngle) * REMIX.shark.patrolWidth,
+        -REMIX.shark.patrolDepth - (Math.sin(this.sharkAngle * 1.7) * 0.5 + 0.5) * REMIX.shark.patrolDive,
         -22.5 + Math.cos(this.sharkAngle * 2.0) * 6.5,
       );
-      desiredSpeed = 2.9;
-      turnRate = 1.1;
+      desiredSpeed = REMIX.shark.patrolSpeed;
+      turnRate = REMIX.shark.patrolTurn;
       beat = 2.25;
       amplitude = 0.52;
     }
@@ -1354,11 +1355,11 @@ export class OceanMarineLife {
     for (const school of this.sardines) school.update(time, dt, playerPos, this.sharkPos, snout, this.contacts.caudal, this.sharkVel);
     let sharkCaughtPlayer = false;
     const sharkDist = this.sharkPos.distanceTo(playerPos);
-    if (!passiveMode && this.sharkState === 'stalk' && (sharkDist < 2.55 || snout.distanceToSquared(playerPos) < .47 ** 2) && this.sharkLungeCooldown <= 0) {
+    if (!passiveMode && this.sharkState === 'stalk' && (sharkDist < REMIX.shark.biteDistance || snout.distanceToSquared(playerPos) < .47 ** 2) && this.sharkLungeCooldown <= 0) {
       sharkCaughtPlayer = true;
       this.sharkState = 'retreat';
-      this.sharkRetreatTimer = 6.5;
-      this.sharkLungeCooldown = 4.0;
+      this.sharkRetreatTimer = REMIX.shark.retreatSeconds;
+      this.sharkLungeCooldown = REMIX.shark.bitePause;
     }
 
     const danger = passiveMode ? 0 : THREE.MathUtils.clamp(
@@ -1584,7 +1585,7 @@ export class OceanMarineLife {
         continue;
       }
       // Realistic waterproof red/amber emergency beacon strobe pulse every ~2.0s!
-      const cyc = (time * 0.55 + b.phase) % 1.0;
+      const cyc = (time * REMIX.beacons.flashes + b.phase) % 1.0;
       const blink = .035 + (cyc < .12 ? .965 * Math.sin((cyc / .12) * Math.PI) : 0);
       b.ledMat.emissive.setRGB(.31 + blink * 5.3, .052 + blink * .94, .009 + blink * .13);
       b.ledLight.intensity = blink * .28;
@@ -1594,7 +1595,7 @@ export class OceanMarineLife {
         emRing.scale.setScalar(sc);
       }
 
-      if (!passiveMode && playerPos.distanceTo(b.pos) < 1.55) {
+      if (!passiveMode && playerPos.distanceTo(b.pos) < REMIX.beacons.reach) {
         b.collected = true;
         b.ledLight.intensity = 0;
         b.group.visible = false;

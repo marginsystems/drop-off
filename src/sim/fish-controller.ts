@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { ObstacleSphere } from '../world/seabed-and-reef.ts';
+import { REMIX } from '../remix.config.ts';
 
 export interface FishSwimState {
   pos: THREE.Vector3;
@@ -12,7 +13,7 @@ export interface FishSwimState {
   justDashed: boolean;
 }
 
-export const startPosition: [number, number, number] = [-8.28, -5.93, 6.25];
+export const startPosition = REMIX.player.start;
 export const startPitch = 0.022;
 
 /**
@@ -107,7 +108,7 @@ export class FishSwimController {
 
   onMouseMove(dx: number, dy: number, locked: boolean): void {
     if (!locked && !this.dragging) return;
-    const sens = 0.0022;
+    const sens = REMIX.player.lookSpeed;
     this.targetYaw -= dx * sens;
     this.targetPitch = THREE.MathUtils.clamp(this.targetPitch - dy * sens, -1.32, 1.32);
   }
@@ -192,14 +193,14 @@ export class FishSwimController {
     // Tail-burst dash impulse!
     this.dashCooldown = Math.max(0, this.dashCooldown - stepDt);
     if (wantDash && this.dashCooldown <= 0 && this.dashEnergy > 0.25) {
-      this.dashCooldown = 0.55;
-      this.dashEnergy = Math.max(0, this.dashEnergy - 0.34);
+      this.dashCooldown = REMIX.player.dashPause;
+      this.dashEnergy = Math.max(0, this.dashEnergy - REMIX.player.dashCost);
       this.dashRush = 1.0;
       const burstDir = fwdIn < -0.1 ? this.forward.clone().negate() : this.forward;
-      this.vel.addScaledVector(burstDir, 5.4);
+      this.vel.addScaledVector(burstDir, REMIX.player.dashSpeed);
       this.outState.justDashed = true;
     } else {
-      this.dashEnergy = Math.min(1.0, this.dashEnergy + stepDt * 0.38);
+      this.dashEnergy = Math.min(1.0, this.dashEnergy + stepDt * REMIX.player.dashRefill);
     }
     this.dashRush *= Math.exp(-stepDt * 3.8);
 
@@ -209,9 +210,9 @@ export class FishSwimController {
     const tailPulse = 1.0 + Math.sin(this.swimPhase * 2.0) * 0.14 * effort;
 
     const thrust = new THREE.Vector3();
-    thrust.addScaledVector(this.forward, fwdIn * 11.2 * tailPulse);
-    thrust.addScaledVector(this.right, strafeIn * 6.5);
-    thrust.addScaledVector(this.up, vertIn * 6.2);
+    thrust.addScaledVector(this.forward, fwdIn * REMIX.player.swimPower * tailPulse);
+    thrust.addScaledVector(this.right, strafeIn * REMIX.player.strafePower);
+    thrust.addScaledVector(this.up, vertIn * REMIX.player.risePower);
 
     // Gentle forward cruise drift if gliding effortlessly with slight ocean current surge
     thrust.x += Math.sin(this.swimPhase * 0.22) * 0.28;
@@ -220,7 +221,7 @@ export class FishSwimController {
     this.vel.addScaledVector(thrust, stepDt);
 
     // Realistic quadratic/exponential underwater fluid drag
-    const drag = Math.exp(-stepDt * (2.35 - this.dashRush * 0.55));
+    const drag = Math.exp(-stepDt * (REMIX.player.drag - this.dashRush * 0.55));
     this.vel.multiplyScalar(drag);
     // Keep a burst shorter than the contact radius at each substep so it
     // cannot pass through a rail, thin plate, or the back of a hull.

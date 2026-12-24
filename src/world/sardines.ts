@@ -2,6 +2,7 @@ import type { swimmerContacts } from './swimmer-contact.ts';
 import * as THREE from 'three';
 import type { OceanUniforms } from '../render/ocean-optics.ts';
 import { LOOK } from '../phone.ts';
+import { REMIX } from '../remix.config.ts';
 import { pilchardSchool } from './pilchard.ts';
 
 const V = THREE.Vector3;
@@ -32,7 +33,7 @@ export function sardineRun(ocean:OceanUniforms, contacts:ReturnType<typeof swimm
     return p.lerpVectors(stations[i&511],stations[(i&511)+1],t-i);
   }
   const {share,size,room}=LOOK.sardines;
-  const count=(deep ? 970 : 3264)*share;
+  const count=(deep ? REMIX.animals.deepSardines : REMIX.animals.sardines)*share;
   const {mesh,signature,stroke}=pilchardSchool(ocean,count);
   let seed=deep ? 673329 : 815163;
   const random=()=> (seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
@@ -166,7 +167,7 @@ export function sardineRun(ocean:OceanUniforms, contacts:ReturnType<typeof swimm
 
   function update(t:number, dt:number, player:THREE.Vector3, shark:THREE.Vector3,
                   snout:THREE.Vector3, caudal:THREE.Vector3, velocity:THREE.Vector3) {
-    const pace=(deep ? .91 : .73)+.12*Math.sin(.63*t)+.08*Math.sin(.94*t);
+    const pace=(deep ? REMIX.animals.deepSardineSpeed : REMIX.animals.sardineSpeed)+.12*Math.sin(.63*t)+.08*Math.sin(.94*t);
     distance+=dt*pace;
     drift.subVectors(player,lastPlayer);
     if(!started || drift.lengthSq()>1 || dt<=0) drift.set(0,0,0);

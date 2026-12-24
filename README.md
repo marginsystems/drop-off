@@ -40,6 +40,10 @@ npm run dev
 
 Open http://localhost:5196/ in your browser. Stop the dev server before using `npm run preview` on the same port. Run `npm run build` to type-check and create the static site in `dist/`. The built site works under a subdirectory. Serve it over HTTP.
 
+## Remix it
+
+Tell your AI agent "remix this game, but make the shark a cat". [REMIX.md](REMIX.md) shows it how the game is built, and the fun numbers are in one file, `src/remix.config.ts`. Then [publish your remix](https://openwebarcade.com/games/drop-off-thalassophobia/remix) on Open Web Arcade.
+
 ## Phones and tablets
 
 A phone's browser closes a page that takes too much memory, and building the reef would hold up its page for over a minute. So a coarse pointer gets the same reef from `public/phone/`: smaller pictures, and the finished reef with fewer triangles, which only has to be unpacked (`src/world/ready-reef.ts`). Rock and coral more than 4.5 and 10 metres away have fewer triangles still. It also draws fewer pixels, half the sardines and a smaller map of the light in the water (`src/phone.ts`). `?phone=1` shows that version on a computer and `?phone=0` shows the full one on a phone. `?times=1` writes on the page what each step of loading took there, the frames per second and how long a fixed loop of a million steps takes. The steps are in `window.__loadTimes` too.

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { REMIX } from '../remix.config.ts';
 
 // The long axis crosses the bank obliquely. Yaw, pitch and the bend behind
 // the shoulders all follow the same course, independent of the swimmer.
@@ -8,7 +9,7 @@ export function whaleCruise() {
     metresPerRadian = 22.5;
   function advance(body: THREE.Object3D, time: number, dt: number) {
     // Integrate in metres per second to keep momentum through a turn.
-    const speed = 1.59 + 0.083 * Math.cos(1.05 * time - 1.4) + 0.052 * Math.sin(0.17 * time);
+    const speed = REMIX.animals.whaleSpeed + 0.083 * Math.cos(1.05 * time - 1.4) + 0.052 * Math.sin(0.17 * time);
     angle += (speed * dt) / metresPerRadian;
     const s = Math.sin(angle),
       c = Math.cos(angle);

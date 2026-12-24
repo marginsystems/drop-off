@@ -17,6 +17,7 @@ import { installTouchControls } from './ui/touch-controls.ts';
 import { breath, loaded, loading, showTimes } from './load-times.ts';
 import { usePhoneFiles, type PhoneFiles } from './world/packed-assets.ts';
 import { LOOK, PHONE, lensFor, pixelRatio } from './phone.ts';
+import { REMIX } from './remix.config.ts';
 
 function formatTime(sec: number): string {
   const mins = Math.floor(sec / 60);
@@ -124,6 +125,7 @@ async function boot(): Promise<void> {
   const toastEl = document.getElementById('toast')!;
   const winBanner = document.getElementById('win-banner')!;
   const winTimeEl = document.getElementById('win-time')!;
+  zoneEl.textContent = REMIX.zones.shelf;
 
   const params = new URLSearchParams(window.location.search);
   const presetParam = params.get('preset');
@@ -170,11 +172,11 @@ async function boot(): Promise<void> {
   scene.add(camera);
 
   // Calibrated underwater sun + deep marine ambient bounce
-  const sunLight = new THREE.DirectionalLight(new THREE.Color(0xfff6df), 3.15);
+  const sunLight = new THREE.DirectionalLight(new THREE.Color(REMIX.light.sunColor), REMIX.light.sunStrength);
   sunLight.position.copy(oceanUniforms.uSunDir.value).multiplyScalar(45);
   scene.add(sunLight);
 
-  const oceanHemi = new THREE.HemisphereLight(0x81d8f5, 0x263346, 0.76);
+  const oceanHemi = new THREE.HemisphereLight(REMIX.light.skyColor, REMIX.light.floorColor, REMIX.light.skyStrength);
   scene.add(oceanHemi);
 
   // 2. Infinite Beer-Lambert Ocean Backdrop + Physical Snell's Window Surface + God-Rays/Marine Snow
@@ -192,6 +194,7 @@ async function boot(): Promise<void> {
   loading('animals');
   if (PHONE) await breath();
   const marine = new OceanMarineLife(oceanUniforms, reef.manifest.beacons, reef.weathering, reef.steer);
+  pearlEl.textContent = `0 / ${marine.beacons.length} ${REMIX.beacons.counterText}`;
   loading('animal models');
   await marine.loadPhotorealCreatures(oceanUniforms);
   phoneFiles?.unpacker.end();
@@ -345,7 +348,7 @@ async function boot(): Promise<void> {
     diveTime = 0;
     won = false;
     timedRun = !showcaseMode && fixedPreset === null;
-    pearlEl.textContent = `0 / ${marine.beacons.length} BEACONS`;
+    pearlEl.textContent = `0 / ${marine.beacons.length} ${REMIX.beacons.counterText}`;
     winBanner.classList.add('hidden');
     showToast('DIVE RESET', 1200);
   };
@@ -614,12 +617,12 @@ async function boot(): Promise<void> {
       depthEl.textContent = `${camDepth < 10 ? '0' : ''}${camDepth.toFixed(1)} M`;
       if (ml.inShelter) {
         zoneEl.textContent = `HIDDEN · ${ml.inShelter}`;
-      } else if (camDepth > 18 || playerPos.z < -16) {
-        zoneEl.textContent = ml.danger > 0.45 ? 'ABYSS · PREDATOR NEAR' : 'THE ABYSS';
-      } else if (camDepth > 10.5 || playerPos.z < -9) {
-        zoneEl.textContent = 'DROP-OFF LEDGE';
+      } else if (camDepth > REMIX.zones.abyssDepth || playerPos.z < -16) {
+        zoneEl.textContent = ml.danger > 0.45 ? REMIX.zones.abyssDanger : REMIX.zones.abyss;
+      } else if (camDepth > REMIX.zones.ledgeDepth || playerPos.z < -9) {
+        zoneEl.textContent = REMIX.zones.ledge;
       } else {
-        zoneEl.textContent = 'SUNLIT SHELF';
+        zoneEl.textContent = REMIX.zones.shelf;
       }
 
       dangerBar.style.boxShadow = `inset 0 0 ${Math.round(80 + danger * 90)}px rgba(175, 18, 28, ${
@@ -631,7 +634,7 @@ async function boot(): Promise<void> {
         const axis = new THREE.Vector3(0,1,0).applyQuaternion(receiver.group.quaternion);
         atmosphere.spawnDashBubbles(receiver.pos,axis,9);
         audio.playPearlCollect(ml.collectedCount);
-        pearlEl.textContent = `${ml.collectedCount} / ${ml.totalBeacons} BEACONS`;
+        pearlEl.textContent = `${ml.collectedCount} / ${ml.totalBeacons} ${REMIX.beacons.counterText}`;
         if (ml.collectedCount >= ml.totalBeacons && !won) {
           won = true;
           if (timedRun && diveTime > 0) {
@@ -648,7 +651,7 @@ async function boot(): Promise<void> {
           toastEl.classList.remove('visible');
           winBanner.classList.remove('hidden');
         } else {
-          showToast(`RECOVERED · ${ml.collectedBeacon.label} (${ml.collectedBeacon.depthLabel})`, 2200);
+          showToast(`${REMIX.beacons.foundText} · ${ml.collectedBeacon.label} (${ml.collectedBeacon.depthLabel})`, 2200);
         }
       }
 
@@ -656,7 +659,7 @@ async function boot(): Promise<void> {
         audio.playSharkHit();
         fish.triggerHitShake();
         atmosphere.spawnDashBubbles(playerPos, new THREE.Vector3(0, 1, 0), 34);
-        showToast('GRAZED BY THE GREAT WHITE — RETREATING TO SHALLOWS', 2500);
+        showToast(REMIX.shark.biteText, 2500);
         fish.resetSpawn();
         post.resetHistory(camera);
       }
@@ -681,8 +684,8 @@ async function boot(): Promise<void> {
 
     // Subtle iris auto-exposure: brighter lift deep in the abyss, natural control looking into blazing Snell's window!
     const lookUp = Math.max(0, new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).y);
-    const depthBoost = THREE.MathUtils.clamp((camDepth - 6) / 26, 0, 1) * 0.32;
-    const targetExp = THREE.MathUtils.lerp(1.32 + depthBoost, 0.88, Math.pow(lookUp, 1.8));
+    const depthBoost = THREE.MathUtils.clamp((camDepth - 6) / 26, 0, 1) * REMIX.light.deepExposure;
+    const targetExp = THREE.MathUtils.lerp(REMIX.light.exposure + depthBoost, 0.88, Math.pow(lookUp, 1.8));
 
     renderer.info.reset();
     post.render(elapsed, dt, camera, camDepth, dashRush, danger, targetExp, bioSmooth, scanRadius);
