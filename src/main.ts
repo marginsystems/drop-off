@@ -405,6 +405,15 @@ async function boot(): Promise<void> {
   };
 
   playBtn.addEventListener('click', enterDive);
+
+  // The arcade's frame blocks new tabs, so its own script (window.OWA) opens the maker's page there.
+  const maker = document.querySelector<HTMLAnchorElement>('#maker');
+  maker?.addEventListener('click', (e) => {
+    const arcade = (window as Window & { OWA?: { open?: (url: string) => void } }).OWA;
+    if (typeof arcade?.open !== 'function') return;
+    e.preventDefault();
+    arcade.open(maker.href);
+  });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('mousedown', (e) => {
     if (!playing) return;

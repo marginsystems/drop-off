@@ -42,7 +42,7 @@ body {
 }
 /* A clear look at the live water before the title appears. The same
    camera continues to render throughout the title and play. */
-#intro-overlay:not(.ready) :is(h1,.subtitle,.credits) { display: none; }
+#intro-overlay:not(.ready) :is(h1,.subtitle,.credits,#maker) { display: none; }
 #intro-overlay.ready:not(.hidden):not(.revealed) {
   animation: reveal-title .82s ease-out 1.65s backwards;
 }
@@ -125,7 +125,18 @@ body.touch .for-keys { display: none; }
   letter-spacing: .13em;
   color: #e2f9ffbd;
 }
-.credits:hover { color: white; }
+.credits:hover, #maker:hover { color: white; }
+/* The studio line, under the start button. */
+#maker {
+  position: absolute;
+  left: 5.6vw;
+  bottom: min(16px, 5vh - 8px);
+  font: 500 12px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  letter-spacing: .04em;
+  text-decoration: none;
+  text-shadow: 0 0 2px #001423, 0 0 6px #001423, 0 0 12px #001423;
+  color: #e2f9ff;
+}
 .controls-grid {
   position: absolute;
   z-index: 2;
@@ -403,6 +414,8 @@ body.touch #again-btn { display: inline-block; }
 
 /* The short play box phones get on a game page. */
 @media (max-height: 300px) {
+  /* The buttons fill the bottom, so the studio line moves up. */
+  #maker { inset: 14px 18px auto auto; }
   #touch-stick { width: 88px; height: 88px; bottom: 12px; left: 14px; }
   #touch-stick i { inset: 26px; }
   #touch-buttons { bottom: 12px; right: 12px; }

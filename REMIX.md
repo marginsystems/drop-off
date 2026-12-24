@@ -197,4 +197,4 @@ node ../openwebarcade.mjs check dist
 
 ## Credit
 
-`LICENSE` (MIT) and every copyright line stay as they are. `public/reef/CREDITS.txt` stays in the build and the "Dive credits" link on the start screen stays with it: some reef photographs and the models made from them are CC BY or CC BY-SA, so an altered copy of those keeps the same terms. Add your own name next to them, not in their place.
+`LICENSE` (MIT) and every copyright line stay as they are. `public/reef/CREDITS.txt` stays in the build and the "Dive credits" link on the start screen stays with it: some reef photographs and the models made from them are CC BY or CC BY-SA, so an altered copy of those keeps the same terms. Add your own name next to them, not in their place. Please also keep the "Built by Mergestorm" line on the start screen (`#maker` in `index.html`) and add your own name beside it; the license does not require this, it is a request.
