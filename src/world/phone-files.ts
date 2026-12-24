@@ -15,7 +15,7 @@ export interface Unpacker {
 export function unpackBeside(): Unpacker {
   const waiting = new Map<number, { done(result: unknown): void; failed(error: Error): void }>();
   const worker = new UnpackWorker();
-  let last = 0;
+  let last = 0, broken: Error | undefined;
   worker.onmessage = ({ data: { id, result, error } }) => {
     const { done, failed } = waiting.get(id)!;
     waiting.delete(id);
@@ -23,11 +23,14 @@ export function unpackBeside(): Unpacker {
     else done(result);
   };
   worker.onerror = () => {
-    for (const { failed } of waiting.values()) failed(Error('Could not unpack beside the page'));
+    // It can fail before anything was sent to it.
+    broken = Error('Could not unpack beside the page');
+    for (const { failed } of waiting.values()) failed(broken);
     waiting.clear();
   };
   const send = (bytes: Uint8Array, arrays: boolean) =>
     new Promise<any>((done, failed) => {
+      if (broken) return failed(broken);
       const parcel: Parcel = { id: ++last, bytes, arrays };
       waiting.set(parcel.id, { done, failed });
       worker.postMessage(parcel, [bytes.buffer as ArrayBuffer]);
