@@ -81,6 +81,12 @@ export const REMIX = {
     } as Record<string, string>,
     /** How near you have to swim. 0.8 to 5. */
     reach: 1.55,
+    /** What each one is worth on the arcade. 100 to 10000. */
+    points: 1000,
+    /** The most you get on top for finding it quickly. Keep it at most a fifth of points. 0 to 2000. */
+    quickPoints: 200,
+    /** Seconds since the last beacon until nothing is left of that. 20 to 600. */
+    quickSeconds: 120,
     /** Flashes each second. 0.2 to 3. */
     flashes: 0.55,
     /** The colour of the light a flash throws on the reef. */

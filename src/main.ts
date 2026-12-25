@@ -11,6 +11,7 @@ import { createReefBounceController } from './render/reef-bounce.ts';
 import { beaconLamps, buildReefBounceScene } from './render/reef-bounce-scene.ts';
 import { buildOceanReefWorld } from './world/seabed-and-reef.ts';
 import { OceanMarineLife } from './world/marine-life.ts';
+import { beaconPoints, BOARDS } from './sim/dive-score.ts';
 import { FishSwimController, startPitch, startPosition } from './sim/fish-controller.ts';
 import { OceanAudio } from './audio/ocean-audio.ts';
 import { installTouchControls } from './ui/touch-controls.ts';
@@ -18,6 +19,15 @@ import { breath, loaded, loading, showTimes } from './load-times.ts';
 import { usePhoneFiles, type PhoneFiles } from './world/packed-assets.ts';
 import { LOOK, PHONE, lensFor, pixelRatio } from './phone.ts';
 import { REMIX } from './remix.config.ts';
+
+function submitScore(value: number, options: { board: string; unit: string; checkpoint?: boolean }): void {
+  const arcade = (window as Window & { OWA?: { score?: (value: number, options: object) => void } }).OWA;
+  try {
+    arcade?.score?.(value, options);
+  } catch {
+    // A host error must never interrupt the dive.
+  }
+}
 
 function formatTime(sec: number): string {
   const mins = Math.floor(sec / 60);
@@ -125,6 +135,7 @@ async function boot(): Promise<void> {
   const toastEl = document.getElementById('toast')!;
   const winBanner = document.getElementById('win-banner')!;
   const winTimeEl = document.getElementById('win-time')!;
+  const winPointsEl = document.getElementById('win-points')!;
   zoneEl.textContent = REMIX.zones.shelf;
 
   const params = new URLSearchParams(window.location.search);
@@ -228,6 +239,8 @@ async function boot(): Promise<void> {
   let fisheye = 0;
   let rawCam = cleanMode;
   let diveTime = 0;
+  let divePoints = 0;
+  let lastFoundAt = 0;
   let won = false;
   let timedRun = presetParam === null;
   let bioToggle = false;
@@ -345,7 +358,7 @@ async function boot(): Promise<void> {
     fish.resetSpawn();
     post.resetHistory(camera);
     marine.resetBeacons();
-    diveTime = 0;
+    diveTime = divePoints = lastFoundAt = 0;
     won = false;
     timedRun = !showcaseMode && fixedPreset === null;
     pearlEl.textContent = `0 / ${marine.beacons.length} ${REMIX.beacons.counterText}`;
@@ -644,23 +657,24 @@ async function boot(): Promise<void> {
         atmosphere.spawnDashBubbles(receiver.pos,axis,9);
         audio.playPearlCollect(ml.collectedCount);
         pearlEl.textContent = `${ml.collectedCount} / ${ml.totalBeacons} ${REMIX.beacons.counterText}`;
-        if (ml.collectedCount >= ml.totalBeacons && !won) {
+        const allFound = ml.collectedCount >= ml.totalBeacons;
+        const gained = timedRun && !won ? beaconPoints(diveTime - lastFoundAt) : 0;
+        divePoints += gained;
+        lastFoundAt = diveTime;
+        if (gained > 0) {
+          // Every beacon counts, so a dive that ends early still has a score.
+          submitScore(divePoints, { board: BOARDS.points, unit: 'pts', checkpoint: !allFound });
+          if (allFound) submitScore(Math.round(diveTime * 1000), { board: BOARDS.time, unit: 'ms' });
+        }
+        if (allFound && !won) {
           won = true;
-          if (timedRun && diveTime > 0) {
-            const arcade = (window as Window & {
-              OWA?: { score?: (value: number, options: { board: string; unit: string }) => void };
-            }).OWA;
-            try {
-              arcade?.score?.(Math.round(diveTime * 1000), { board: 'five-beacons', unit: 'ms' });
-            } catch {
-              // A host error must never interrupt the dive.
-            }
-          }
           winTimeEl.textContent = formatTime(diveTime);
+          winPointsEl.textContent = gained > 0 ? `${divePoints.toLocaleString('en-US')} points. ` : '';
           toastEl.classList.remove('visible');
           winBanner.classList.remove('hidden');
         } else {
-          showToast(`${REMIX.beacons.foundText} · ${ml.collectedBeacon.label} (${ml.collectedBeacon.depthLabel})`, 2200);
+          const worth = gained > 0 ? ` · +${gained.toLocaleString('en-US')}` : '';
+          showToast(`${REMIX.beacons.foundText} · ${ml.collectedBeacon.label} (${ml.collectedBeacon.depthLabel})${worth}`, 2200);
         }
       }
 

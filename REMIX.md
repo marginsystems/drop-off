@@ -32,6 +32,7 @@ They are all in `src/remix.config.ts`, with the unit and a sensible range next t
 | `shark.start`, `shark.patrolWidth`, `shark.patrolDepth`, `shark.patrolDive` | Where it waits and patrols | deep water, 5 to 28, 8 to 20, 0 to 15 |
 | `shark.biteText`, `shark.glow`, `shark.glowEdge` | The words after a bite, its color in bio-sense | short, 0 to 3 each |
 | `beacons.names`, `beacons.counterText`, `beacons.foundText` | What the beacons are called | short |
+| `beacons.points`, `beacons.quickPoints`, `beacons.quickSeconds` | The score: each beacon, the bonus for finding it quickly, and how fast that melts away | 100 to 10000, at most a fifth of `beacons.points`, 20 to 600 |
 | `beacons.reach`, `beacons.flashes`, `beacons.lightColor` | How near you must swim, how they blink | 0.8 to 5, 0.2 to 3, hex |
 | `animals.sardines`, `animals.deepSardines` | Fish in the two big schools (even numbers) | 200 to 5000, 100 to 2000 |
 | `animals.sardineSpeed`, `animals.deepSardineSpeed`, `animals.whaleSpeed`, `animals.mantaSpeed`, `animals.turtleSpeed` | How lively the water is | in the file |

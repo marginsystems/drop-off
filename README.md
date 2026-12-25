@@ -26,7 +26,7 @@ Use a browser with WebGL 2 on a computer, phone or tablet. Click **Start dive** 
 
 On a phone or tablet, the left thumb swims and the right thumb looks. Look down to dive deeper. Buttons on the screen dash, switch bio-sense and turn the sound on.
 
-On Open Web Arcade, recovering the fifth beacon submits the swim time in milliseconds. Guided dives and camera presets cannot post a time. Press R for a fresh attempt.
+On Open Web Arcade every beacon counts: it is worth 1,000 points, and up to 200 more when you find it quickly. The fifth one also submits the swim time in milliseconds. Guided dives and camera presets cannot post a score. Press R for a fresh attempt.
 
 ## Run locally
 
