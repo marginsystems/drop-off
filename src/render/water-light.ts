@@ -24,7 +24,7 @@ export function waterLight(ocean: OceanUniforms) {
     minFilter: THREE.LinearFilter,
     magFilter: THREE.LinearFilter,
   });
-  const quad = new FullScreenQuad(new THREE.ShaderMaterial({
+  const material = new THREE.ShaderMaterial({
     uniforms: {
       sunDepth: ocean.sunDepth,
       uOceanSunDir: ocean.uSunDir,
@@ -58,18 +58,31 @@ export function waterLight(ocean: OceanUniforms) {
         gl_FragColor=vec4(light,0.,0.,1.);
       }
     `,
-  }));
+  });
+  const quad = new FullScreenQuad(material);
   // Only the shadows of the animals move in it. With several turns each picture draws some of its rows of layers.
   let turn = -1;
+  let disposed = false;
   return {
     texture: field.texture,
+    reset() {
+      turn = -1;
+    },
     update(renderer: THREE.WebGLRenderer) {
+      if (disposed) return;
       const rows = (4 * side) / turns;
       field.scissorTest = turn >= 0 && turns > 1;
       field.scissor.set(0, Math.max(0, turn) * rows, 8 * side, field.scissorTest ? rows : 4 * side);
       turn = (turn + 1) % turns;
       renderer.setRenderTarget(field);
       quad.render(renderer);
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      field.dispose();
+      material.dispose();
+      quad.dispose();
     },
   };
 }

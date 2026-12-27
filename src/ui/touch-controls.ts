@@ -24,7 +24,9 @@ export function stickPush(dx: number, dy: number): { strafe: number; forward: nu
 function follow(
   area: HTMLElement,
   on: { down?: (x: number, y: number) => void; move?: (x: number, y: number) => void; up?: () => void },
+  signal?: AbortSignal,
 ): void {
+  const opts = signal ? { signal } : undefined;
   let finger: number | null = null;
   area.addEventListener('pointerdown', (e) => {
     if (finger !== null) return;
@@ -32,29 +34,29 @@ function follow(
     finger = e.pointerId;
     area.setPointerCapture(e.pointerId);
     on.down?.(e.clientX, e.clientY);
-  });
+  }, opts);
   area.addEventListener('pointermove', (e) => {
     if (e.pointerId === finger) on.move?.(e.clientX, e.clientY);
-  });
+  }, opts);
   const end = (e: PointerEvent) => {
     if (e.pointerId !== finger) return;
     finger = null;
     on.up?.();
   };
-  area.addEventListener('pointerup', end);
-  area.addEventListener('pointercancel', end);
-  area.addEventListener('lostpointercapture', end);
+  area.addEventListener('pointerup', end, opts);
+  area.addEventListener('pointercancel', end, opts);
+  area.addEventListener('lostpointercapture', end, opts);
   // A call or another app can take the page away without lifting the finger.
   const letGo = () => {
     if (finger === null) return;
     finger = null;
     on.up?.();
   };
-  window.addEventListener('blur', letGo);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
+  window.addEventListener('blur', letGo, opts);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); }, opts);
 }
 
-export function installTouchControls(actions: TouchActions): void {
+export function installTouchControls(actions: TouchActions, signal?: AbortSignal): void {
   const part = (id: string) => document.getElementById(id)!;
   const stick = part('touch-stick');
   const knob = stick.firstElementChild as HTMLElement;
@@ -83,7 +85,7 @@ export function installTouchControls(actions: TouchActions): void {
       stick.style.transform = '';
       knob.style.transform = '';
     },
-  });
+  }, signal);
 
   let lastX = 0;
   let lastY = 0;
@@ -98,7 +100,7 @@ export function installTouchControls(actions: TouchActions): void {
       lastX = x;
       lastY = y;
     },
-  });
+  }, signal);
 
   follow(dash, {
     down: () => {
@@ -110,5 +112,5 @@ export function installTouchControls(actions: TouchActions): void {
       dash.classList.remove('held');
       actions.dash(false);
     },
-  });
+  }, signal);
 }

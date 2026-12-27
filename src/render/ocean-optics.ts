@@ -4,6 +4,7 @@ import { wreckSurface, wreckCoating, cargoCoating, shellSurface } from './wreck-
 import { swimmerSkin } from './swimmer-skin.ts';
 import { patchReefBounceMaterial } from './reef-bounce.ts';
 import { BED_PROFILE, COATING, SUN_PLANE_DEPTH } from '../world/reef-coating.ts';
+import { trackMaterialTextures } from '../lifecycle.ts';
 import * as THREE from 'three';
 
 export interface OceanUniforms {
@@ -304,6 +305,19 @@ export function patchUnderwaterMaterial(
   const hasCyclesLM = Boolean(lm || worldLM);
   const hasMicro = Boolean(microMap);
   const hasPatina = Boolean(options?.patina);
+
+  trackMaterialTextures(mat, [
+    lm,
+    worldLM,
+    microMap,
+    options?.patina,
+    encrust,
+    access?.boards,
+    access?.sand,
+    access?.sockets,
+    sediment?.bed,
+    sediment?.sand,
+  ]);
 
   const prev = mat.onBeforeCompile;
   mat.customProgramCacheKey = () =>

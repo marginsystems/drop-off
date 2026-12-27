@@ -3,6 +3,7 @@ import type { BounceScene } from '../three-kit/bounce-light/index.ts';
 import type { OceanUniforms } from '../render/ocean-optics.ts';
 import { REEF_BOUNCE_UNIFORMS } from '../render/reef-bounce.ts';
 import { breath, loading } from '../load-times.ts';
+import { trackMaterialTextures } from '../lifecycle.ts';
 import { diveAlong } from '../sim/auto-dive.ts';
 import { carbonateMap } from './carbonate.ts';
 import type { Numbers } from './packed-arrays.ts';
@@ -132,6 +133,18 @@ export async function readyReef(
     const own = Object.fromEntries(Object.entries(names).map(([name, at]) => [name, uniforms[at]]));
     if (material instanceof THREE.ShaderMaterial) Object.assign(material, { vertexShader, fragmentShader, uniforms: own });
     else {
+      const ownTextures: THREE.Texture[] = [];
+      for (const at of Object.values(names)) {
+        if (!('value' in saved.uniforms[at])) continue;
+        const val = uniforms[at]?.value;
+        if (val instanceof THREE.Texture) ownTextures.push(val);
+        else if (Array.isArray(val)) {
+          for (const item of val) {
+            if (item instanceof THREE.Texture) ownTextures.push(item);
+          }
+        }
+      }
+      trackMaterialTextures(material, ownTextures);
       material.onBeforeCompile = (program) => {
         Object.assign(program.uniforms, own);
         Object.assign(program, { vertexShader, fragmentShader });

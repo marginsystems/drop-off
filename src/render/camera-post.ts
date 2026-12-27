@@ -322,6 +322,7 @@ export interface OceanCameraPost {
   setSize: (w: number, h: number, pr: number) => void;
   cycleFisheye: () => number;
   resetMotionHistory: (camera: THREE.PerspectiveCamera) => void;
+  dispose: () => void;
 }
 
 export function createOceanCameraPost(
@@ -374,9 +375,11 @@ export function createOceanCameraPost(
 
   const fisheyePresets = [0.82, 1.05, 0.45];
   let fisheyeIdx = 0;
+  let disposed = false;
 
   return {
     resetMotionHistory(cam) {
+      if (disposed) return;
       cam.updateMatrixWorld(true);
       prevVP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
       hasPrev = true;
@@ -390,6 +393,7 @@ export function createOceanCameraPost(
     },
 
     render(time, dt, cam, camDepth, dashRush, danger, targetExposure) {
+      if (disposed) return;
       cam.updateMatrixWorld(true);
       currVP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
       invVP.copy(currVP).invert();
@@ -419,6 +423,7 @@ export function createOceanCameraPost(
     },
 
     setSize(width, height, pixelRatio) {
+      if (disposed) return;
       const rw = Math.max(2, Math.floor(width * pixelRatio));
       const rh = Math.max(2, Math.floor(height * pixelRatio));
       sceneRT.setSize(rw, rh);
@@ -426,6 +431,19 @@ export function createOceanCameraPost(
       composer.setSize(width, height);
       bloomPass.setSize(rw, rh);
       fisheyePass.material.uniforms.uAspect.value = width / Math.max(1, height);
+    },
+
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      scenePass.dispose();
+      blurPass.dispose();
+      bloomPass.materialHighPassFilter.dispose();
+      bloomPass.dispose();
+      fisheyePass.dispose();
+      composer.dispose();
+      sceneRT.dispose();
+      depthTexture.dispose();
     },
   };
 }

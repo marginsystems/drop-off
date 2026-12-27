@@ -8,13 +8,20 @@ export { unpack };
 
 export interface PhoneFiles {
   /** Its pictures stay packed on the graphics card. */
-  pictures: Pick<KTX2Loader, 'loadAsync'>;
+  pictures: Pick<KTX2Loader, 'loadAsync'> & { dispose?: () => void };
   unpacker: Unpacker;
 }
 let phone: PhoneFiles | undefined;
 /** From here on, load the files made for phones. */
 export function usePhoneFiles(files: PhoneFiles): void {
   phone = files;
+}
+
+/** Drop cached references to phone loader handles and prefetched assets once boot or teardown finishes. */
+export function releasePhoneFiles(): void {
+  phone = undefined;
+  early.clear();
+  finished.clear();
 }
 
 export async function loadPicture(url: string): Promise<THREE.Texture> {
@@ -37,7 +44,12 @@ const model = (name: string) =>
     : loadBytes('./models/' + name + '.bin').then(unpack);
 /** Starts on models that are needed later. */
 export function expectModels(names: string[]): void {
-  for (const name of names) early.set(name, model(name));
+  for (const name of names) {
+    const pending = model(name);
+    // Avoid unhandled rejection noise if pagehide terminates the unpacker before loadModel awaits it.
+    pending.catch(() => {});
+    early.set(name, pending);
+  }
 }
 
 export async function loadModel(loader: GLTFLoader, name: string) {

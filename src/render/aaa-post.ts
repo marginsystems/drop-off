@@ -654,6 +654,7 @@ export interface OceanAAAPost {
   resetHistory: (camera: THREE.PerspectiveCamera) => void;
   /** Prepares the first picture without holding up the page. */
   warmUp: (camera: THREE.PerspectiveCamera, progress: (share: number) => void) => Promise<void>;
+  dispose: () => void;
 }
 
 export function createOceanAAAPost(
@@ -666,8 +667,11 @@ export function createOceanAAAPost(
   const light = waterLight(ocean);
   const sunDir = ocean.uSunDir.value;
   let pr = renderer.getPixelRatio();
-  let w = Math.max(2, Math.floor(window.innerWidth * pr));
-  let h = Math.max(2, Math.floor(window.innerHeight * pr));
+  const initialSize = typeof window !== 'undefined'
+    ? { width: window.innerWidth, height: window.innerHeight }
+    : renderer.getSize(new THREE.Vector2());
+  let w = Math.max(2, Math.floor(initialSize.width * pr));
+  let h = Math.max(2, Math.floor(initialSize.height * pr));
 
   const depthTexture = new THREE.DepthTexture(w, h);
   depthTexture.type = THREE.UnsignedIntType;
@@ -719,19 +723,24 @@ export function createOceanAAAPost(
 
   const fisheyePresets = [0.0, 0.19, 0.53];
   let fisheyeIdx = 0;
+  let disposed = false;
 
   return {
     resetHistory(cam) {
+      if (disposed) return;
       cam.updateMatrixWorld(true);
       prevVP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
       hasHistory = false;
+      light.reset();
     },
 
     async warmUp(cam, progress) {
+      if (disposed) return;
       await warmUp(renderer, cam, [['dive', scene, sceneRT], ['sense', bioScene, blurRT]], [
         meterMat, volMat, taaMat, blurMat, bloomPass.materialHighPassFilter,
         ...bloomPass.separableBlurMaterials, bloomPass.compositeMaterial, bloomPass.blendMaterial,
-      ], blurRT, filmMat, progress);
+      ], blurRT, filmMat, progress, () => disposed);
+      if (disposed) return;
       loading('targets');
       light.update(renderer);
       for (const rt of [bioRT, volRT, histReadRT, histWriteRT]) renderer.initRenderTarget(rt);
@@ -747,6 +756,7 @@ export function createOceanAAAPost(
     },
 
     render(time, dt, cam, camDepth, dashRush, danger, targetExposure, bioStrength = 0, scanRadius = 0) {
+      if (disposed) return;
       // Save exact un-jittered projection for motion vectors & TAA reprojection
       cam.updateMatrixWorld(true);
       unjitteredProj.copy(cam.projectionMatrix);
@@ -860,6 +870,7 @@ export function createOceanAAAPost(
     },
 
     setSize(width, height, pixelRatio) {
+      if (disposed) return;
       pr = pixelRatio;
       w = Math.max(2, Math.floor(width * pr));
       h = Math.max(2, Math.floor(height * pr));
@@ -873,6 +884,24 @@ export function createOceanAAAPost(
       filmMat.uniforms.uAspect.value = width / Math.max(1, height);
       bloomPass.setSize(w, h);
       hasHistory = false;
+    },
+
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      light.dispose();
+      for (const rt of [sceneRT, bioRT, volRT, histReadRT, histWriteRT, blurRT, bloomOutRT, meterRead, meterWrite]) {
+        rt.dispose();
+      }
+      depthTexture.dispose();
+      for (const mat of [volMat, taaMat, blurMat, filmMat, meterMat]) {
+        mat.dispose();
+      }
+      for (const quad of [meterQuad, volQuad, taaQuad, blurQuad, filmQuad]) {
+        quad.dispose();
+      }
+      bloomPass.materialHighPassFilter.dispose();
+      bloomPass.dispose();
     },
   };
 }

@@ -20,6 +20,8 @@ export async function warmUp(
   screen: THREE.Material,
   /** Told how much of the work is done, from 0 to 1. */
   progress: (share: number) => void,
+  /** Stops remaining GPU work if the pipeline is disposed mid-warmup. */
+  isCancelled?: () => boolean,
 ): Promise<void> {
   let rested = performance.now();
   const rest = async () => {
@@ -54,55 +56,67 @@ export async function warmUp(
     }
   }
   queue.push([new THREE.Mesh(plane, screen), quads, null]);
-  let ready = 0;
-  for (const next of queue) {
-    await build(...next);
-    built[built.length - 1].then(() => reach((0.6 * ++ready) / queue.length), () => {});
-  }
-  await Promise.race([Promise.all(built), new Promise((late) => setTimeout(late, 20_000))]);
-
-  const known = new Set<object>(), objects = all.reduce((sum, [, drawn]) => sum + drawn.length, 0);
-  let sent = 0;
-  for (const [name, drawn, world, to] of all) {
-    loading(name + ' to the card');
-    // What is out of view or not in use yet comes along. One pixel is enough.
-    const before = drawn.map((o) => [o.layers.mask, o.visible, o.frustumCulled] as const);
-    for (const o of drawn) o.layers.mask = 0;
-    let bytes = 0, fresh = false, group: Drawn[] = [];
-    const draw = async () => {
-      part(group.map(called).join(', '));
-      to.viewport.set(0, 0, 1, 1);
-      to.scissor.set(0, 0, 1, 1);
-      to.scissorTest = true;
-      renderer.setRenderTarget(to);
-      renderer.render(world, camera);
-      renderer.setRenderTarget(null);
-      to.viewport.set(0, 0, to.width, to.height);
-      to.scissor.set(0, 0, to.width, to.height);
-      to.scissorTest = false;
-      for (const o of group) o.layers.mask = 0;
-      reach(0.6 + (0.4 * (sent += group.length)) / objects);
-      group = [];
-      bytes = 0;
-      fresh = false;
-      await rest();
-    };
-    for (const o of drawn) {
-      o.layers.mask = 1;
-      o.visible = true;
-      o.frustumCulled = false;
-      group.push(o);
-      const geometry: THREE.BufferGeometry = o.geometry;
-      if (!known.has(geometry)) {
-        for (const a of [geometry.index, ...Object.values(geometry.attributes)]) bytes += a ? 4 * a.count * a.itemSize : 0;
-      }
-      // The first use of a material is slow too.
-      if (materials(o).some((m) => !known.has(m))) fresh = true;
-      for (const seen of [geometry, ...materials(o)]) known.add(seen);
-      if (bytes > 4e6 || fresh || group.length > 20) await draw();
+  try {
+    let ready = 0;
+    for (const next of queue) {
+      if (isCancelled?.()) return;
+      await build(...next);
+      built[built.length - 1].then(() => reach((0.6 * ++ready) / queue.length), () => {});
     }
-    if (group.length) await draw();
-    drawn.forEach((o, i) => { [o.layers.mask, o.visible, o.frustumCulled] = before[i]; });
+    if (isCancelled?.()) return;
+    await Promise.race([Promise.all(built), new Promise((late) => setTimeout(late, 20_000))]);
+    if (isCancelled?.()) return;
+
+    const known = new Set<object>(), objects = all.reduce((sum, [, drawn]) => sum + drawn.length, 0);
+    let sent = 0;
+    for (const [name, drawn, world, to] of all) {
+      if (isCancelled?.()) return;
+      loading(name + ' to the card');
+      // What is out of view or not in use yet comes along. One pixel is enough.
+      const before = drawn.map((o) => [o.layers.mask, o.visible, o.frustumCulled] as const);
+      for (const o of drawn) o.layers.mask = 0;
+      let bytes = 0, fresh = false, group: Drawn[] = [];
+      const draw = async () => {
+        if (isCancelled?.()) return;
+        part(group.map(called).join(', '));
+        to.viewport.set(0, 0, 1, 1);
+        to.scissor.set(0, 0, 1, 1);
+        to.scissorTest = true;
+        renderer.setRenderTarget(to);
+        renderer.render(world, camera);
+        renderer.setRenderTarget(null);
+        to.viewport.set(0, 0, to.width, to.height);
+        to.scissor.set(0, 0, to.width, to.height);
+        to.scissorTest = false;
+        for (const o of group) o.layers.mask = 0;
+        reach(0.6 + (0.4 * (sent += group.length)) / objects);
+        group = [];
+        bytes = 0;
+        fresh = false;
+        await rest();
+      };
+      try {
+        for (const o of drawn) {
+          if (isCancelled?.()) return;
+          o.layers.mask = 1;
+          o.visible = true;
+          o.frustumCulled = false;
+          group.push(o);
+          const geometry: THREE.BufferGeometry = o.geometry;
+          if (!known.has(geometry)) {
+            for (const a of [geometry.index, ...Object.values(geometry.attributes)]) bytes += a ? 4 * a.count * a.itemSize : 0;
+          }
+          // The first use of a material is slow too.
+          if (materials(o).some((m) => !known.has(m))) fresh = true;
+          for (const seen of [geometry, ...materials(o)]) known.add(seen);
+          if (bytes > 4e6 || fresh || group.length > 20) await draw();
+        }
+        if (group.length) await draw();
+      } finally {
+        drawn.forEach((o, i) => { [o.layers.mask, o.visible, o.frustumCulled] = before[i]; });
+      }
+    }
+  } finally {
+    plane.dispose();
   }
-  plane.dispose();
 }

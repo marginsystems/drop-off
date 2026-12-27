@@ -44,7 +44,14 @@ export function part(name: string): void {
 export function loaded(): void {
   if (!PHONE) return;
   look();
-  clearInterval(ticker);
+  stopLoadTimes();
+}
+
+export function stopLoadTimes(): void {
+  if (ticker !== undefined) {
+    clearInterval(ticker);
+    ticker = undefined;
+  }
 }
 
 /** Lets the page draw before the next part of the work. */

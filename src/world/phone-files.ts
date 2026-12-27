@@ -16,11 +16,13 @@ export function unpackBeside(): Unpacker {
   const waiting = new Map<number, { done(result: unknown): void; failed(error: Error): void }>();
   const worker = new UnpackWorker();
   let last = 0, broken: Error | undefined;
+  let ended = false;
   worker.onmessage = ({ data: { id, result, error } }) => {
-    const { done, failed } = waiting.get(id)!;
+    const entry = waiting.get(id);
+    if (!entry) return;
     waiting.delete(id);
-    if (error) failed(Error(error));
-    else done(result);
+    if (error) entry.failed(Error(error));
+    else entry.done(result);
   };
   worker.onerror = () => {
     // It can fail before anything was sent to it.
@@ -30,14 +32,22 @@ export function unpackBeside(): Unpacker {
   };
   const send = (bytes: Uint8Array, arrays: boolean) =>
     new Promise<any>((done, failed) => {
-      if (broken) return failed(broken);
+      if (ended || broken) return failed(broken ?? Error('Unpacker ended'));
       const parcel: Parcel = { id: ++last, bytes, arrays };
       waiting.set(parcel.id, { done, failed });
       worker.postMessage(parcel, [bytes.buffer as ArrayBuffer]);
     });
+  const end = () => {
+    if (ended) return;
+    ended = true;
+    broken ??= Error('Unpacker ended');
+    for (const { failed } of waiting.values()) failed(broken);
+    waiting.clear();
+    worker.terminate();
+  };
   return {
     asset: (bytes) => send(bytes, false),
     arrays: (bytes) => send(bytes, true),
-    end: () => worker.terminate(),
+    end,
   };
 }

@@ -42,6 +42,7 @@ export class OceanAudio {
   private sonarAccum = 0;
   private started = false;
   private muted = true;
+  private bubbleTimers = new Set<ReturnType<typeof setTimeout>>();
 
   init(): void {
     if (this.started) return;
@@ -404,7 +405,11 @@ export class OceanAudio {
 
     // Burst of 6 rapid real Minnaert micro-bubbles trailing the tail kick!
     for (let i = 0; i < 6; i++) {
-      setTimeout(() => this.playMicroBubble(0.85), i * 32 + Math.random() * 18);
+      const id = setTimeout(() => {
+        this.bubbleTimers.delete(id);
+        this.playMicroBubble(0.85);
+      }, i * 32 + Math.random() * 18);
+      this.bubbleTimers.add(id);
     }
   }
 
@@ -490,5 +495,31 @@ export class OceanAudio {
     ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.58);
     src.connect(bp).connect(ng).connect(this.master);
     src.start(t, Math.random() * 1.5, 0.6);
+  }
+
+  dispose(): void {
+    for (const id of this.bubbleTimers) clearTimeout(id);
+    this.bubbleTimers.clear();
+    const ctx = this.ctx;
+    this.ctx = null;
+    this.started = false;
+    this.master = null;
+    this.reverb = null;
+    this.reverbReturn = null;
+    this.noiseBuf = null;
+    this.humpbackBuf = null;
+    this.blueWhaleBuf = null;
+    this.bedFilter = null;
+    this.bedGain = null;
+    this.reefGain = null;
+    this.abyssGain = null;
+    this.rushGain = null;
+    this.rushFilter = null;
+    this.dangerOsc = null;
+    this.dangerOsc2 = null;
+    this.dangerGain = null;
+    if (ctx && ctx.state !== 'closed') {
+      void ctx.close().catch(() => {});
+    }
   }
 }
