@@ -7,6 +7,7 @@ import {
   createSnellsWindowSurface,
 } from './render/ocean-optics.ts';
 import { createOceanAAAPost, type OceanAAAPost } from './render/aaa-post.ts';
+import { createBounceWorker } from './render/bounce-worker.ts';
 import { createReefBounceController, type ReefBounceController } from './render/reef-bounce.ts';
 import { beaconLamps, buildReefBounceScene } from './render/reef-bounce-scene.ts';
 import { buildOceanReefWorld } from './world/seabed-and-reef.ts';
@@ -16,7 +17,7 @@ import { FishSwimController, startPitch, startPosition } from './sim/fish-contro
 import { OceanAudio } from './audio/ocean-audio.ts';
 import { installTouchControls } from './ui/touch-controls.ts';
 import { breath, loaded, loading, showTimes, stopLoadTimes } from './load-times.ts';
-import { releasePhoneFiles, usePhoneFiles, type PhoneFiles } from './world/packed-assets.ts';
+import { expectModels, expectPictures, releasePhoneFiles, usePhoneFiles, type PhoneFiles } from './world/packed-assets.ts';
 import { createLifecycleController, disposeRenderer, disposeSceneResources } from './lifecycle.ts';
 import { LOOK, PHONE, lensFor, pixelRatio } from './phone.ts';
 import { REMIX } from './remix.config.ts';
@@ -121,6 +122,14 @@ const PRESETS: PresetCam[] = [
   { pos: startPosition, lookAt: [startPosition[0], startPosition[1] + Math.tan(startPitch), startPosition[2] - 1] },
 ];
 
+function freezeStaticTree(root: THREE.Object3D): void {
+  root.updateMatrixWorld(true);
+  root.traverse((obj) => {
+    obj.matrixAutoUpdate = false;
+    obj.matrixWorldAutoUpdate = false;
+  });
+}
+
 let pageDisposed = false;
 
 async function boot(): Promise<void> {
@@ -158,6 +167,7 @@ async function boot(): Promise<void> {
     canvas,
     antialias: false,
     powerPreference: 'high-performance',
+    depth: false,
     stencil: false,
   });
   // Bound full-screen HDR buffer costs on high-density displays.
@@ -235,7 +245,13 @@ async function boot(): Promise<void> {
     doc: document,
     canvas: renderer.domElement,
     onTick: (now, dt) => tickHandler?.(now, dt),
-    onPause: () => fishRef?.clearInputs(),
+    onPause: () => {
+      fishRef?.clearInputs();
+      audioRef?.suspend();
+    },
+    onResume: () => {
+      audioRef?.resumeFromPause();
+    },
     onContextLost: () => fishRef?.clearInputs(),
     onContextRestored: () => {
       // Desktop and phone assets keep CPU-side geometry and texture buffers, so Three.js re-uploads them on render.
@@ -260,11 +276,15 @@ async function boot(): Promise<void> {
     onDispose: disposeAll,
   });
 
+  let readyReefFn: typeof import('./world/ready-reef.ts').readyReef | undefined;
   if (PHONE) {
-    const [{ KTX2Loader }, { unpackBeside }] = await Promise.all([
-      import('three/examples/jsm/loaders/KTX2Loader.js'), import('./world/phone-files.ts'),
+    const [{ KTX2Loader }, { unpackBeside }, { readyReef }] = await Promise.all([
+      import('three/examples/jsm/loaders/KTX2Loader.js'),
+      import('./world/phone-files.ts'),
+      import('./world/ready-reef.ts'),
     ]);
     if (lifecycle.isDisposed()) return;
+    readyReefFn = readyReef;
     phoneFiles = { pictures: new KTX2Loader().setWorkerLimit(2).detectSupport(renderer), unpacker: unpackBeside() };
     usePhoneFiles(phoneFiles);
   }
@@ -278,19 +298,29 @@ async function boot(): Promise<void> {
   scene.add(oceanHemi);
 
   // 2. Infinite Beer-Lambert Ocean Backdrop + Physical Snell's Window Surface + God-Rays/Marine Snow
-  scene.add(createOceanBackdropDome(oceanUniforms));
-  scene.add(createSnellsWindowSurface(oceanUniforms));
+  const backdropDome = createOceanBackdropDome(oceanUniforms);
+  const snellsSurface = createSnellsWindowSurface(oceanUniforms);
+  scene.add(backdropDome);
+  scene.add(snellsSurface);
 
   // 3. Build Poly Haven Photogrammetry Seabed, Drop-Off Cliffs, Boulders, Shipwreck & Swaying Kelp
-  const reef = phoneFiles
-    ? await (await import('./world/ready-reef.ts')).readyReef(oceanUniforms, phoneFiles, setProgress)
-    : await buildOceanReefWorld(oceanUniforms, (pct, lbl) => setProgress(pct, lbl));
+  if (!phoneFiles) {
+    expectModels(['great_white_shark', 'giant_manta_ray', 'sea_turtle', 'reef_octopus', 'blue_crab', 'seahorse']);
+    expectPictures(['./reef/anthias.jpg', './reef/chromis.jpg']);
+  }
+  let reef: Awaited<ReturnType<typeof buildOceanReefWorld>> | Awaited<ReturnType<typeof import('./world/ready-reef.ts').readyReef>> | null =
+    phoneFiles && readyReefFn
+      ? await readyReefFn(oceanUniforms, phoneFiles, setProgress)
+      : await buildOceanReefWorld(oceanUniforms, (pct, lbl) => setProgress(pct, lbl));
   if (lifecycle.isDisposed()) {
     disposeSceneResources([reef.group], [oceanUniforms.sunDepth.value, reef.weathering]);
     return;
   }
   reefWeathering = reef.weathering;
   scene.add(reef.group);
+  if ('bounceScene' in reef) {
+    bounceRef = createReefBounceController(reef.bounceScene, { createWorker: createBounceWorker });
+  }
 
   // Marine life and five sonar beacons
   setProgress(88, 'Loading marine life…');
@@ -316,11 +346,33 @@ async function boot(): Promise<void> {
   scene.add(atmosphere.group);
   reef.obstacles.push(...marine.contacts.samples);
   const swimContact=includeSockets(reef.slide,marine.beacons);
-  const bounceScene = 'bounceScene' in reef
-    ? reef.bounceScene
-    : buildReefBounceScene({ ...reef.bounceWorld, beacons: beaconLamps(marine.beacons) });
-  const bounce = createReefBounceController(bounceScene);
-  bounceRef = bounce;
+  const bounce = bounceRef ?? (bounceRef = createReefBounceController(
+    'bounceScene' in reef
+      ? reef.bounceScene
+      : buildReefBounceScene({ ...reef.bounceWorld, beacons: beaconLamps(marine.beacons) }),
+    { createWorker: createBounceWorker },
+  ));
+
+  // Freeze static scene subtrees after initial world-matrix sync so 60Hz scene traversal skips them.
+  scene.updateMatrixWorld(true);
+  marine.bioScene.updateMatrixWorld(true);
+  freezeStaticTree(reef.group);
+  freezeStaticTree(atmosphere.group);
+  freezeStaticTree(backdropDome);
+  freezeStaticTree(snellsSurface);
+  freezeStaticTree(sunLight);
+  freezeStaticTree(oceanHemi);
+  marine.freezeStatic();
+
+  // Keep only runtime fields needed by tick() so boot-only reef.parts / bounceScene can be GC'd.
+  const {
+    getHeight: reefGetHeight,
+    obstacles: reefObstacles,
+    shelters: reefShelters,
+    autoDive: reefAutoDive,
+    update: reefUpdate,
+  } = reef;
+  reef = null;
 
   // 5. Silky Hydrodynamic Fish Controller + AAA Post Pipeline (SSAO + Volumetric God-Rays + Lorenzini Bio-Sense X-Ray + TAA + Dash Blur + Dome-Port Fisheye + AgX!)
   const fish = new FishSwimController();
@@ -453,8 +505,8 @@ async function boot(): Promise<void> {
   };
   const toggleSound = () => {
     const m = audio.toggleMute();
-    // A phone unpacks the recordings when its sound is turned on.
-    if (PHONE && !m) {
+    // Unpack the hydrophone recordings on first unmute instead of eagerly while muted.
+    if (!m) {
       audio.init();
       audio.resume();
     }
@@ -502,7 +554,6 @@ async function boot(): Promise<void> {
 
   const enterDive = () => {
     if (!playing && fixedPreset === null && !showcaseMode) fish.takePosition(camera.position);
-    if (!PHONE) audio.init();
     audio.resume();
     fixedPreset = null;
     showcaseMode = false;
@@ -642,6 +693,19 @@ async function boot(): Promise<void> {
 
   // Main render loop (driven by LifecycleController with single stored RAF handle)
   let elapsed = 0;
+  let lastDepthText = '';
+  let lastZoneText = REMIX.zones.shelf;
+  let lastTimerText = '';
+  let lastDangerShadow = '';
+  const playerPos = new THREE.Vector3();
+  const presetLook = new THREE.Vector3();
+  const presetSharkPos = new THREE.Vector3();
+  const presetSharkLook = new THREE.Vector3();
+  const beaconAxis = new THREE.Vector3();
+  const biteUp = new THREE.Vector3(0, 1, 0);
+  const lookDir = new THREE.Vector3();
+  const tickFrustum = new THREE.Frustum();
+  const tickVp = new THREE.Matrix4();
 
   const tick = (_now: number, dt: number) => {
     elapsed += dt;
@@ -652,24 +716,23 @@ async function boot(): Promise<void> {
     let speed = 1.0;
     let danger = 0;
     let passive = true;
-    const playerPos = new THREE.Vector3();
 
     if (fixedPreset !== null && PRESETS[fixedPreset]) {
       const p = PRESETS[fixedPreset];
       presetElapsed += dt;
       camera.position.set(...p.pos);
-      const look = new THREE.Vector3(...p.lookAt);
+      presetLook.set(...p.lookAt);
       if (p.panSpeed) {
         // Intentional dynamic camera sweep to showcase real 180-deg shutter motion blur + edge morphing!
         const sweep = Math.sin(presetElapsed * p.panSpeed);
         camera.position.x += sweep * 1.4;
         camera.position.z -= presetElapsed * 0.85;
-        look.x += Math.cos(presetElapsed * p.panSpeed) * 2.4;
+        presetLook.x += Math.cos(presetElapsed * p.panSpeed) * 2.4;
         dashRush = 0.65;
       }
-      camera.lookAt(look);
+      camera.lookAt(presetLook);
       if (p.sharkPos && p.sharkLookAt) {
-        marine.setSharkShowcasePose(new THREE.Vector3(...p.sharkPos), new THREE.Vector3(...p.sharkLookAt));
+        marine.setSharkShowcasePose(presetSharkPos.set(...p.sharkPos), presetSharkLook.set(...p.sharkLookAt));
       }
       playerPos.copy(camera.position);
       camDepth = Math.max(0.5, -camera.position.y);
@@ -685,16 +748,17 @@ async function boot(): Promise<void> {
       camDepth = -camera.position.y;
     } else if (showcaseMode) {
       showcaseTime += dt;
-      reef.autoDive(showcaseTime, camera.position, showcaseLook);
+      reefAutoDive(showcaseTime, camera.position, showcaseLook);
       camera.lookAt(showcaseLook);
       playerPos.copy(camera.position);
       camDepth = -camera.position.y;
-      depthEl.textContent = camDepth.toFixed(1).padStart(4, '0') + ' M';
-      zoneEl.textContent = 'AUTO-DIVE';
+      const nextDepth = camDepth.toFixed(1).padStart(4, '0') + ' M';
+      if (nextDepth !== lastDepthText) depthEl.textContent = lastDepthText = nextDepth;
+      if (lastZoneText !== 'AUTO-DIVE') zoneEl.textContent = lastZoneText = 'AUTO-DIVE';
       speed = 2.6;
     } else {
       passive = false;
-      const st = fish.update(dt, true, reef.getHeight, reef.obstacles, swimContact);
+      const st = fish.update(dt, true, reefGetHeight, reefObstacles, swimContact);
       camera.position.copy(st.pos);
       camera.quaternion.copy(st.quat);
       playerPos.copy(st.pos);
@@ -716,7 +780,8 @@ async function boot(): Promise<void> {
 
       if (!won) {
         diveTime += dt;
-        timerEl.textContent = formatTime(diveTime);
+        const nextTimer = formatTime(diveTime);
+        if (nextTimer !== lastTimerText) timerEl.textContent = lastTimerText = nextTimer;
       }
     }
 
@@ -732,35 +797,36 @@ async function boot(): Promise<void> {
       dt,
       playerPos,
       dashRush,
-      reef.shelters,
+      reefShelters,
       passive || fixedPreset !== null,
     );
     if (fixedPreset !== null && PRESETS[fixedPreset]?.sharkPos && PRESETS[fixedPreset]?.sharkLookAt) {
       const p = PRESETS[fixedPreset];
-      marine.setSharkShowcasePose(new THREE.Vector3(...p.sharkPos!), new THREE.Vector3(...p.sharkLookAt!));
+      marine.setSharkShowcasePose(presetSharkPos.set(...p.sharkPos!), presetSharkLook.set(...p.sharkLookAt!));
     }
 
     if (!passive) {
       danger = ml.danger;
-      depthEl.textContent = `${camDepth < 10 ? '0' : ''}${camDepth.toFixed(1)} M`;
-      if (ml.inShelter) {
-        zoneEl.textContent = `HIDDEN · ${ml.inShelter}`;
-      } else if (camDepth > REMIX.zones.abyssDepth || playerPos.z < -16) {
-        zoneEl.textContent = ml.danger > 0.45 ? REMIX.zones.abyssDanger : REMIX.zones.abyss;
-      } else if (camDepth > REMIX.zones.ledgeDepth || playerPos.z < -9) {
-        zoneEl.textContent = REMIX.zones.ledge;
-      } else {
-        zoneEl.textContent = REMIX.zones.shelf;
-      }
+      const nextDepth = `${camDepth < 10 ? '0' : ''}${camDepth.toFixed(1)} M`;
+      if (nextDepth !== lastDepthText) depthEl.textContent = lastDepthText = nextDepth;
+      const nextZone = ml.inShelter
+        ? `HIDDEN · ${ml.inShelter}`
+        : camDepth > REMIX.zones.abyssDepth || playerPos.z < -16
+          ? (ml.danger > 0.45 ? REMIX.zones.abyssDanger : REMIX.zones.abyss)
+          : camDepth > REMIX.zones.ledgeDepth || playerPos.z < -9
+            ? REMIX.zones.ledge
+            : REMIX.zones.shelf;
+      if (nextZone !== lastZoneText) zoneEl.textContent = lastZoneText = nextZone;
 
-      dangerBar.style.boxShadow = `inset 0 0 ${Math.round(80 + danger * 90)}px rgba(175, 18, 28, ${
+      const nextDangerShadow = `inset 0 0 ${Math.round(80 + danger * 90)}px rgba(175, 18, 28, ${
         (danger * 0.42).toFixed(3)
       })`;
+      if (nextDangerShadow !== lastDangerShadow) dangerBar.style.boxShadow = lastDangerShadow = nextDangerShadow;
 
       if (ml.collectedBeacon) {
         const receiver = ml.collectedBeacon;
-        const axis = new THREE.Vector3(0,1,0).applyQuaternion(receiver.group.quaternion);
-        atmosphere.spawnDashBubbles(receiver.pos,axis,9);
+        beaconAxis.set(0, 1, 0).applyQuaternion(receiver.group.quaternion);
+        atmosphere.spawnDashBubbles(receiver.pos, beaconAxis, 9);
         audio.playPearlCollect(ml.collectedCount);
         pearlEl.textContent = `${ml.collectedCount} / ${ml.totalBeacons} ${REMIX.beacons.counterText}`;
         const allFound = ml.collectedCount >= ml.totalBeacons;
@@ -787,7 +853,7 @@ async function boot(): Promise<void> {
       if (ml.sharkCaughtPlayer) {
         audio.playSharkHit();
         fish.triggerHitShake();
-        atmosphere.spawnDashBubbles(playerPos, new THREE.Vector3(0, 1, 0), 34);
+        atmosphere.spawnDashBubbles(playerPos, biteUp, 34);
         showToast(REMIX.shark.biteText, 2500);
         fish.resetSpawn();
         post.resetHistory(camera);
@@ -807,12 +873,15 @@ async function boot(): Promise<void> {
       }
     }
 
+    camera.updateMatrixWorld();
+    tickFrustum.setFromProjectionMatrix(tickVp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+
     atmosphere.update(elapsed, dt, camera.position);
-    reef.update(elapsed, camera);
+    reefUpdate(elapsed, camera, tickFrustum);
     bounce.update(elapsed);
 
     // Subtle iris auto-exposure: brighter lift deep in the abyss, natural control looking into blazing Snell's window!
-    const lookUp = Math.max(0, new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).y);
+    const lookUp = Math.max(0, lookDir.set(0, 0, -1).applyQuaternion(camera.quaternion).y);
     const depthBoost = THREE.MathUtils.clamp((camDepth - 6) / 26, 0, 1) * REMIX.light.deepExposure;
     const targetExp = THREE.MathUtils.lerp(REMIX.light.exposure + depthBoost, 0.88, Math.pow(lookUp, 1.8));
 

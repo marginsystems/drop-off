@@ -386,11 +386,14 @@ export function shellGravel(mat: THREE.ShaderMaterial, bed: ReefContact, fans: T
 export function visibleDetails(group: THREE.Group, bed: Pick<ReefContact, 'hidden'>) {
   const frustum = new THREE.Frustum(),
     vp = new THREE.Matrix4();
+  let activeFrustum = frustum;
   const batches: ((camera: THREE.Camera) => void)[] = [];
   const closeFans: THREE.InstancedMesh[] = [];
   group.traverse((o) => {
     if (!(o instanceof THREE.InstancedMesh)) return;
     o.geometry.computeBoundingSphere();
+    o.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    o.instanceColor?.setUsage(THREE.DynamicDrawUsage);
     const all = o.instanceMatrix.array.slice();
     const colors = o.instanceColor?.array.slice();
     const obj = new THREE.Matrix4();
@@ -403,28 +406,37 @@ export function visibleDetails(group: THREE.Group, bed: Pick<ReefContact, 'hidde
     o.frustumCulled = false;
     const detail =
       o.name === 'GorgonianSeaFans' ? new THREE.InstancedMesh(shape('close fan', () => seaFan(true)), o.material, o.count) : null;
+    let detailLast: Int32Array | null = null;
+    let detailPrevCount = 0;
     if (detail) {
       detail.name = 'FanBranchDetail';
       detail.frustumCulled = false;
       detail.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      detailLast = new Int32Array(bounds.length).fill(-1);
       closeFans.push(detail);
     }
     const last = Int32Array.from(bounds, (_, i) => i);
+    let prevCount = bounds.length;
     batches.push((camera) => {
-      if (detail) detail.count = 0;
       let changed = false;
+      let detailChanged = false;
       let n = 0;
+      let dn = 0;
+      const camPos = camera.position;
+      const projY = camera.projectionMatrix.elements[5];
       for (let i = 0; i < bounds.length; i++) {
         const s = bounds[i];
-        if (!frustum.intersectsSphere(s)) continue;
-        if (s.radius < 0.18 && s.center.distanceToSquared(camera.position) > 144) continue;
-        if (bed.hidden(camera.position, s)) continue;
-        if (
-          detail &&
-          s.center.distanceToSquared(camera.position) <
-            (2.68 * s.radius * camera.projectionMatrix.elements[5]) ** 2
-        ) {
-          detail.setMatrixAt(detail.count++, obj.fromArray(all, i * 16));
+        if (!activeFrustum.intersectsSphere(s)) continue;
+        const d2 = s.center.distanceToSquared(camPos);
+        if (s.radius < 0.18 && d2 > 144) continue;
+        if (bed.hidden(camPos, s)) continue;
+        if (detail && d2 < (2.68 * s.radius * projY) ** 2) {
+          if (detailLast![dn] !== i) {
+            detailLast![dn] = i;
+            detailChanged = true;
+            for (let j = 0; j < 16; j++) detail.instanceMatrix.array[16 * dn + j] = all[16 * i + j];
+          }
+          dn++;
           continue;
         }
         if (last[n] !== i) {
@@ -437,20 +449,41 @@ export function visibleDetails(group: THREE.Group, bed: Pick<ReefContact, 'hidde
         }
         n++;
       }
+      if (n < prevCount) last.fill(-1, n, prevCount);
+      prevCount = n;
       o.count = n;
+      o.visible = n > 0;
       if (detail) {
-        detail.visible = detail.count > 0;
-        if (detail.visible) detail.instanceMatrix.needsUpdate = true;
+        if (dn < detailPrevCount) detailLast!.fill(-1, dn, detailPrevCount);
+        detailPrevCount = dn;
+        detail.count = dn;
+        detail.visible = dn > 0;
+        if (detailChanged && detail.visible) {
+          detail.instanceMatrix.clearUpdateRanges();
+          detail.instanceMatrix.addUpdateRange(0, dn * detail.instanceMatrix.itemSize);
+          detail.instanceMatrix.needsUpdate = true;
+        }
       }
-      if (!changed) return;
+      if (!changed || !o.visible) return;
+      o.instanceMatrix.clearUpdateRanges();
+      o.instanceMatrix.addUpdateRange(0, n * o.instanceMatrix.itemSize);
       o.instanceMatrix.needsUpdate = true;
-      if (o.instanceColor) o.instanceColor.needsUpdate = true;
+      if (o.instanceColor) {
+        o.instanceColor.clearUpdateRanges();
+        o.instanceColor.addUpdateRange(0, n * o.instanceColor.itemSize);
+        o.instanceColor.needsUpdate = true;
+      }
     });
   });
   for (const mesh of closeFans) group.add(mesh);
-  return (camera: THREE.Camera) => {
-    camera.updateMatrixWorld(true);
-    frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    for (const draw of batches) draw(camera);
+  return (camera: THREE.Camera, sharedFrustum?: THREE.Frustum) => {
+    if (sharedFrustum) {
+      activeFrustum = sharedFrustum;
+    } else {
+      camera.updateMatrixWorld(true);
+      frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      activeFrustum = frustum;
+    }
+    for (let i = 0; i < batches.length; i++) batches[i](camera);
   };
 }

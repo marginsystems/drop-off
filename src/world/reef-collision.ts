@@ -82,20 +82,26 @@ export function collide({ cells, wreck, crests, vertices, overhang }: TriangleIn
   // a rooted colony, while the hull and existing coral must remain clear.
   function nearest(pos: THREE.Vector3, radius: number, propsOnly: boolean, anyHit = false) {
     let shortest = radius * radius;
+    const invStride = 1 / stride;
+    const halfCell = 0.5 * invStride;
     const x1 = Math.floor((pos.x + radius) * stride),
       y1 = Math.floor((pos.y + radius) * stride),
       z1 = Math.floor((pos.z + radius) * stride);
-    for (let x = Math.floor((pos.x - radius) * stride); x <= x1; x++)
-      for (let y = Math.floor((pos.y - radius) * stride); y <= y1; y++)
+    for (let x = Math.floor((pos.x - radius) * stride); x <= x1; x++) {
+      const dx = Math.max(0, Math.abs(pos.x - (x + 0.5) * invStride) - halfCell);
+      const dx2 = dx * dx;
+      if (dx2 > shortest) continue;
+      for (let y = Math.floor((pos.y - radius) * stride); y <= y1; y++) {
+        const dy = Math.max(0, Math.abs(pos.y - (y + 0.5) * invStride) - halfCell);
+        const dxy2 = dx2 + dy * dy;
+        if (dxy2 > shortest) continue;
         for (let z = Math.floor((pos.z - radius) * stride); z <= z1; z++) {
+          // A triangle is registered in every cell its bounds touch. Skip
+          // cells outside the search sphere before touching the cell cache.
+          const dz = Math.max(0, Math.abs(pos.z - (z + 0.5) * invStride) - halfCell);
+          if (dxy2 + dz * dz > shortest) continue;
           const ids = cells.get(key(x, y, z));
           if (!ids) continue;
-          // A triangle is registered in every cell its bounds touch. Skip
-          // cells outside the search sphere, especially along dense rails.
-          const dx = Math.max(0, Math.abs(pos.x - (x + .5) / stride) - .5 / stride);
-          const dy = Math.max(0, Math.abs(pos.y - (y + .5) / stride) - .5 / stride);
-          const dz = Math.max(0, Math.abs(pos.z - (z + .5) / stride) - .5 / stride);
-          if (dx * dx + dy * dy + dz * dz > shortest) continue;
           for (let j = 0; j < ids.length; j += 4) {
             if (propsOnly && !overhang[ids[j]]) continue;
             const p = vertices[ids[j]];
@@ -111,6 +117,8 @@ export function collide({ cells, wreck, crests, vertices, overhang }: TriangleIn
             }
           }
         }
+      }
+    }
     return shortest;
   }
   function occupied(point: THREE.Vector3, radius: number, propsOnly = false) {
@@ -135,8 +143,9 @@ export function collide({ cells, wreck, crests, vertices, overhang }: TriangleIn
     // Give projecting coral and the sides of rock shelves a berth even
     // where the top-down depth sample still reads clear water.
     const clearance = .19;
-    const dist = Math.sqrt(nearest(pos, clearance, false));
-    if (dist < clearance) {
+    const d2 = nearest(pos, clearance, false);
+    if (d2 < clearance * clearance) {
+      const dist = Math.sqrt(d2);
       normal.multiplyScalar(-1 / dist);
       const closing = Math.max(0, -vel.dot(normal));
       vel.addScaledVector(normal, (clearance-dist)*dt*(68 + 85*closing));

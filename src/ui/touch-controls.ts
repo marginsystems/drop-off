@@ -64,14 +64,24 @@ export function installTouchControls(actions: TouchActions, signal?: AbortSignal
 
   let homeX = 0;
   let homeY = 0;
+  let restX: number | null = null;
+  let restY: number | null = null;
+  window.addEventListener('resize', () => {
+    restX = null;
+    restY = null;
+  }, signal ? { signal } : undefined);
   follow(part('touch-swim'), {
     down: (x, y) => {
       actions.wake();
       homeX = x;
       homeY = y;
-      const box = stick.getBoundingClientRect();
-      const at = new DOMMatrix(getComputedStyle(stick).transform);
-      stick.style.transform = `translate(${x - box.left - box.width / 2 + at.e}px, ${y - box.top - box.height / 2 + at.f}px)`;
+      if (restX === null || restY === null) {
+        const box = stick.getBoundingClientRect();
+        const at = new DOMMatrix(getComputedStyle(stick).transform);
+        restX = box.left + box.width / 2 - at.e;
+        restY = box.top + box.height / 2 - at.f;
+      }
+      stick.style.transform = `translate(${x - restX}px, ${y - restY}px)`;
       stick.classList.add('held');
     },
     move: (x, y) => {

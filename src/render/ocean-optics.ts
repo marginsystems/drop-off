@@ -1197,8 +1197,10 @@ export function createOceanAtmosphere(uniforms: OceanUniforms, flow: ReturnType<
   let bubbleCursor = 0;
 
   const bubbleGeo = new THREE.BufferGeometry();
-  bubbleGeo.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
-  bubbleGeo.setAttribute('aSize', new THREE.BufferAttribute(bSize, 1));
+  const bubblePosAttr = new THREE.BufferAttribute(bPos, 3).setUsage(THREE.DynamicDrawUsage);
+  const bubbleSizeAttr = new THREE.BufferAttribute(bSize, 1).setUsage(THREE.DynamicDrawUsage);
+  bubbleGeo.setAttribute('position', bubblePosAttr);
+  bubbleGeo.setAttribute('aSize', bubbleSizeAttr);
   const bubbleMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -1263,6 +1265,8 @@ export function createOceanAtmosphere(uniforms: OceanUniforms, flow: ReturnType<
   bubbles.frustumCulled = false;
   group.add(bubbles);
 
+  let posDirty = false;
+  let sizeDirty = false;
   const spawnBubble = (
     x: number,
     y: number,
@@ -1283,6 +1287,8 @@ export function createOceanAtmosphere(uniforms: OceanUniforms, flow: ReturnType<
     bVel[idx * 3 + 2] = vz;
     bSize[idx] = size;
     bLife[idx] = life;
+    posDirty = true;
+    sizeDirty = true;
   };
 
   let ventAccum = 0;
@@ -1326,6 +1332,7 @@ export function createOceanAtmosphere(uniforms: OceanUniforms, flow: ReturnType<
         );
       }
 
+      const velDrag = Math.exp(-dt * 2.5);
       for (let i = 0; i < maxBubbles; i++) {
         if (bLife[i] <= 0) continue;
         bLife[i] -= dt;
@@ -1333,16 +1340,24 @@ export function createOceanAtmosphere(uniforms: OceanUniforms, flow: ReturnType<
         bPos[i3 + 0] += (bVel[i3 + 0] + Math.sin(time * 4.5 + i) * 0.14) * dt;
         bPos[i3 + 1] += bVel[i3 + 1] * dt;
         bPos[i3 + 2] += (bVel[i3 + 2] + Math.cos(time * 3.8 + i * 1.3) * 0.14) * dt;
-        bVel[i3 + 0] *= Math.exp(-dt * 2.5);
-        bVel[i3 + 2] *= Math.exp(-dt * 2.5);
+        bVel[i3 + 0] *= velDrag;
+        bVel[i3 + 2] *= velDrag;
+        posDirty = true;
         if (bPos[i3 + 1] >= -0.05 || bLife[i] <= 0) {
           bLife[i] = 0;
           bPos[i3 + 1] = 100;
           bSize[i] = 0;
+          sizeDirty = true;
         }
       }
-      (bubbleGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-      (bubbleGeo.attributes.aSize as THREE.BufferAttribute).needsUpdate = true;
+      if (posDirty) {
+        bubblePosAttr.needsUpdate = true;
+        posDirty = false;
+      }
+      if (sizeDirty) {
+        bubbleSizeAttr.needsUpdate = true;
+        sizeDirty = false;
+      }
     },
   };
 }

@@ -21,15 +21,36 @@ export function usePhoneFiles(files: PhoneFiles): void {
 export function releasePhoneFiles(): void {
   phone = undefined;
   early.clear();
+  earlyPictures.clear();
   finished.clear();
 }
 
-export async function loadPicture(url: string): Promise<THREE.Texture> {
+const earlyPictures = new Map<string, Promise<THREE.Texture>>();
+const fetchPicture = async (url: string): Promise<THREE.Texture> => {
   if (!phone) return new THREE.TextureLoader().loadAsync(url);
   const map = await phone.pictures.loadAsync(url.replace(/^\.\/(.*)\.\w+$/, './phone/$1.ktx2'));
   // The caller names the colour space, as it does for a plain picture.
   map.colorSpace = THREE.NoColorSpace;
   return map;
+};
+
+/** Starts downloading pictures needed later in boot. */
+export function expectPictures(urls: string[]): void {
+  for (const url of urls) {
+    if (earlyPictures.has(url)) continue;
+    const pending = fetchPicture(url);
+    pending.catch(() => {});
+    earlyPictures.set(url, pending);
+  }
+}
+
+export async function loadPicture(url: string): Promise<THREE.Texture> {
+  const pending = earlyPictures.get(url);
+  if (pending) {
+    earlyPictures.delete(url);
+    return pending;
+  }
+  return fetchPicture(url);
 }
 
 export async function loadBytes(url: string): Promise<Uint8Array> {
@@ -45,6 +66,7 @@ const model = (name: string) =>
 /** Starts on models that are needed later. */
 export function expectModels(names: string[]): void {
   for (const name of names) {
+    if (early.has(name)) continue;
     const pending = model(name);
     // Avoid unhandled rejection noise if pagehide terminates the unpacker before loadModel awaits it.
     pending.catch(() => {});

@@ -48,6 +48,7 @@ interface FishAgent {
 // Keep the two shoals in the same water. Sort a separate list along one
 // axis so the scan stops at the edge of each neighbourhood without changing
 // instance IDs (individual pigment and tail beat are tied to those IDs).
+const byFishX = (a: FishAgent, b: FishAgent) => a.pos.x - b.pos.x;
 function schoolTurns(nearby: FishAgent[]) {
   const delta = new THREE.Vector3(), approach = new THREE.Vector3();
   // Give each fish a clear starting position before the first swim step.
@@ -62,7 +63,7 @@ function schoolTurns(nearby: FishAgent[]) {
     a.pos.y = Math.max(a.pos.y, reefTop(a.pos.x, a.pos.z) + (a.silver ? .47 : .27));
   }
   return () => {
-    nearby.sort((a, b) => a.pos.x - b.pos.x);
+    nearby.sort(byFishX);
     for (const f of nearby) {
       f.steer.set(0, 0, 0);
       f.heading.copy(f.vel).normalize();
@@ -429,8 +430,8 @@ export class OceanMarineLife {
   private readonly crabs: Array<{ root: THREE.Group; base: THREE.Vector3; phase: number }> = [];
   private readonly seahorses: Array<{ root: THREE.Group; base: THREE.Vector3; phase: number }> = [];
 
-  // 16 Translucent Bioluminescent Deep-Sea Jellyfish along the twilight drop-off
-  private readonly jellyfish: { group: THREE.Group; update: (t: number) => void };
+  // 16 Translucent Bioluminescent Deep-Sea Jellyfish along the twilight drop-off (only built when enabled)
+  private readonly jellyfish: { group: THREE.Group; update: (t: number) => void } | null = null;
 
   private readonly whale: THREE.Mesh;
   private readonly sardines: ReturnType<typeof sardineRun>[];
@@ -440,12 +441,29 @@ export class OceanMarineLife {
   private readonly schoolMesh: THREE.InstancedMesh;
   private readonly anthiasMesh: THREE.InstancedMesh;
   private readonly schoolBioMesh: THREE.InstancedMesh;
+  private readonly schoolTailPhase: THREE.InstancedBufferAttribute;
+  private readonly anthiasTailPhase: THREE.InstancedBufferAttribute;
   private readonly diverTrack = new THREE.Vector3();
   private drifting = false;
   private readonly schoolTurns: () => void;
   private readonly fishAgents: FishAgent[] = [];
   private readonly anthiasAgents: FishAgent[] = [];
   private readonly dummy = new THREE.Object3D();
+
+  // Static subtrees frozen after boot positioning and creature attachment
+  private readonly staticNodes: THREE.Object3D[] = [];
+  private readonly trackedAnimals: readonly THREE.Group[];
+  private readonly turtleNext = new THREE.Vector3();
+  private readonly scratchSlope = new THREE.Vector3();
+  private readonly sharkTarget = new THREE.Vector3();
+  private readonly sharkGrade = new THREE.Vector3();
+  private readonly sharkLookPt = new THREE.Vector3();
+  private readonly fishFrame = new THREE.Matrix4();
+  private readonly fishOrigin = new THREE.Vector3();
+  private readonly diverApproach = new THREE.Vector3();
+  private readonly scratchThreat = new THREE.Vector3();
+  private readonly whaleHeading = new THREE.Vector3();
+  private readonly tmpDir = new THREE.Vector3();
 
   // 5 Grounded Sunken Oceanographic Sonar Beacons + X-Ray EM Radar Spheres
   readonly beacons: BeaconItem[] = [];
@@ -464,6 +482,7 @@ export class OceanMarineLife {
     this.display = uniforms.uOctopus.value;
     this.shade=uniforms.visitors.value;
     this.group.name = 'OceanMarineLife';
+    this.trackedAnimals = [this.manta, this.turtle, this.shark];
 
     // 1. Great White Shark root + Bio-Sense X-Ray twin
     this.shark.position.copy(this.sharkPos);
@@ -492,11 +511,13 @@ export class OceanMarineLife {
     this.octopusBio.position.copy(this.octopus.position);
     this.octopusBio.rotation.copy(this.octopus.rotation);
     this.bioScene.add(this.octopusBio);
+    this.staticNodes.push(this.octopus, this.octopusBio);
 
     // 1c. Subtle deep jellyfish group disabled in favor of pure photorealistic documentary wildlife
-    this.jellyfish = createBiolumJellyfish(uniforms);
-    this.jellyfish.group.visible = REMIX.animals.jellyfish;
-    this.group.add(this.jellyfish.group);
+    if (REMIX.animals.jellyfish) {
+      this.jellyfish = createBiolumJellyfish(uniforms);
+      this.group.add(this.jellyfish.group);
+    }
 
     this.whale = createBlueWhale(uniforms, this.cruise.bend);
     this.cruise.advance(this.whale, 0, 0);
@@ -505,6 +526,7 @@ export class OceanMarineLife {
     for (const school of this.sardines) {
       this.group.add(school.mesh);
       this.bioScene.add(school.signature);
+      this.staticNodes.push(school.mesh, school.signature);
     }
     this.contacts.update(0, this.whale, this.manta, this.turtle, this.shark, this.tail, this.shade, this.cruise.bend.value);
 
@@ -600,8 +622,9 @@ export class OceanMarineLife {
       { depthTest: true },
     );
     this.schoolBioMesh = new THREE.InstancedMesh(fishGeo, fishBioMat, count);
-    this.schoolBioMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.schoolBioMesh.instanceMatrix = this.schoolMesh.instanceMatrix;
     this.bioScene.add(this.schoolBioMesh);
+    this.staticNodes.push(this.schoolMesh, this.anthiasMesh, this.schoolBioMesh);
 
     const clusterCenters = [
       new THREE.Vector3(-7.61, -3.7, -2.45),
@@ -673,12 +696,16 @@ export class OceanMarineLife {
       }
     }
     this.schoolTurns = schoolTurns([...this.fishAgents, ...this.anthiasAgents]);
+    const schoolTailPhase = new THREE.InstancedBufferAttribute(new Float32Array(this.schoolMesh.count), 1).setUsage(THREE.DynamicDrawUsage);
+    const anthiasTailPhase = new THREE.InstancedBufferAttribute(new Float32Array(this.anthiasMesh.count), 1).setUsage(THREE.DynamicDrawUsage);
+    this.schoolTailPhase = schoolTailPhase;
+    this.anthiasTailPhase = anthiasTailPhase;
+    this.schoolMesh.geometry.setAttribute('tailPhase', schoolTailPhase);
+    this.anthiasMesh.geometry.setAttribute('tailPhase', anthiasTailPhase);
     for(const mesh of [this.schoolMesh,this.anthiasMesh,this.schoolBioMesh]){
       // A bounding sphere computed on frame one becomes stale as the school swims.
       mesh.frustumCulled=false;
       if(mesh===this.schoolBioMesh)continue;
-      mesh.geometry.setAttribute('tailPhase',
-        new THREE.InstancedBufferAttribute(new Float32Array(mesh.count), 1).setUsage(THREE.DynamicDrawUsage));
       for(let i=0;i<mesh.count;i++){
         const hue=rnd();
         mesh.setColorAt(i,new THREE.Color(.73+.39*hue,.78+.32*rnd(),.95-.28*hue));
@@ -840,6 +867,15 @@ export class OceanMarineLife {
       },
     ];
 
+    const beaconBioGeo = new THREE.SphereGeometry(0.45, 18, 14);
+    const beaconBioMat = createBioXRayMaterial(
+      uniforms,
+      new THREE.Color(1.6, 0.38, 0.12),
+      new THREE.Color(2.4, 0.78, 0.22),
+      4.2,
+      { depthTest: false },
+    );
+
     for (let i = 0; i < effectiveDefs.length; i++) {
       const def = effectiveDefs[i];
       const [bx, by, bz] = def.pos;
@@ -874,6 +910,7 @@ export class OceanMarineLife {
       // Keep the number of lights stable during pickup and reset.
       fixed.add(ledLight);
       this.group.add(fixed,bg);
+      this.staticNodes.push(fixed, bg);
 
       this.beacons.push({
         id: def.id,
@@ -888,16 +925,7 @@ export class OceanMarineLife {
       });
 
       // X-Ray Electromagnetic Transponder Signature Sphere (visible through rocks in Lorenzini Bio-Sense!)
-      const emSphere = new THREE.Mesh(
-        new THREE.SphereGeometry(0.45, 18, 14),
-        createBioXRayMaterial(
-          uniforms,
-          new THREE.Color(1.6, 0.38, 0.12),
-          new THREE.Color(2.4, 0.78, 0.22),
-          4.2,
-          { depthTest: false },
-        ),
-      );
+      const emSphere = new THREE.Mesh(beaconBioGeo, beaconBioMat);
       emSphere.position.copy(signal);
       this.bioScene.add(emSphere);
       this.beaconBioRings.push(emSphere);
@@ -933,13 +961,17 @@ export class OceanMarineLife {
       causticBoost: number,
       mode: 'shark' | 'manta' | 'turtle' | 'octopus' | 'reef',
     ) => {
+      const matCache = new Map<string, THREE.Material>();
       root.traverse((obj) => {
         if (!(obj instanceof THREE.Mesh)) return;
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         const patched = mats.map((m) => {
           if (!(m instanceof THREE.MeshStandardMaterial)) return m;
+          const nm = (m.name || obj.name || '').toLowerCase();
+          const key = `${m.uuid}::${nm}`;
+          const cached = matCache.get(key);
+          if (cached) return cached;
           const mat = m.clone();
-          const nm = (mat.name || obj.name || '').toLowerCase();
           if (mode === 'shark') {
             if (nm.includes('eye')) {
               mat.roughness = 0.26;
@@ -996,6 +1028,7 @@ export class OceanMarineLife {
               cacheTag: 'uw_cc0_reef',
             });
           }
+          matCache.set(key, mat);
           return mat;
         });
         obj.material = Array.isArray(obj.material) ? patched : patched[0];
@@ -1121,6 +1154,110 @@ export class OceanMarineLife {
     }
   }
 
+  /** Freeze static subtrees (octopus, beacon housings, instanced fish meshes) after boot positioning. */
+  freezeStatic(): void {
+    this.group.updateMatrixWorld(true);
+    this.bioScene.updateMatrixWorld(true);
+    for (let i = 0; i < this.staticNodes.length; i++) {
+      this.staticNodes[i].traverse((obj) => {
+        obj.matrixAutoUpdate = false;
+        obj.matrixWorldAutoUpdate = false;
+      });
+    }
+  }
+
+  private advanceFish(
+    f: FishAgent,
+    margin: number,
+    dt: number,
+    cosLimit: number,
+    sinLimit: number,
+    dragDecay: number,
+    turnBrake: number,
+    cosFast: number,
+    sinFast: number,
+    cosSlow: number,
+    sinSlow: number,
+  ): void {
+    const { pos: p, vel: v } = f;
+    const floor = reefTop(p.x, p.z) + margin;
+    const ahead = reefTop(p.x + .49 * v.x, p.z + .49 * v.z) + margin;
+    const lip = reefTop(p.x + .19 * v.x, p.z + .19 * v.z) + margin;
+    const climb = THREE.MathUtils.clamp(Math.max(floor, ahead, lip) + .38 - p.y, 0, 1.83);
+    v.y += (climb * 3.2 - v.y * .92) * dt;
+    // Slow a dive while there's still room to level out. Start a turn
+    // across a rising ledge before the body reaches its vertical face.
+    v.y = Math.max(v.y, Math.min(0, (Math.max(floor, lip) - p.y) * 3.6));
+    if (lip > p.y + .12 || ahead > p.y + .65) {
+      const fast = lip > p.y + .12;
+      const ca = fast ? cosFast : cosSlow;
+      const sa = fast ? sinFast : sinSlow;
+      const vx = v.x;
+      v.x = (vx * ca + v.z * sa) * turnBrake;
+      v.z = (v.z * ca - vx * sa) * turnBrake;
+    }
+    v.multiplyScalar(dragDecay);
+    const x = p.x + v.x * dt, z = p.z + v.z * dt;
+    const next = reefTop(x, z) + margin;
+    const reach = p.y + Math.max(0, v.y) * dt;
+    // A height lookup can jump metres across a vertical wall. Slide on
+    // its open axis until the fish can clear it at its actual swim speed.
+    if (next > reach) {
+      if (reefTop(x, p.z) + margin <= reach) p.x = x;
+      else if (reefTop(p.x, z) + margin <= reach) p.z = z;
+      v.x *= .71;
+      v.z *= .71;
+      v.y = Math.max(v.y, .23);
+    } else {
+      p.x = x;
+      p.z = z;
+    }
+    // Let the tail drive a finite turn even when a floor probe changes
+    // height abruptly. Carry the new heading into the next swim step.
+    const along = f.heading.dot(v), speed = v.length();
+    if (along < cosLimit * speed) {
+      v.addScaledVector(f.heading, -along).setLength(speed * sinLimit);
+      v.addScaledVector(f.heading, speed * cosLimit);
+    }
+    p.y = Math.max(reefTop(p.x, p.z) + margin, p.y + v.y * dt);
+    if (p.y > -.61) { p.y = -.61; v.y = Math.min(-.1, v.y); }
+  }
+
+  private poseFish(
+    fish: FishAgent,
+    tailPhase: THREE.InstancedBufferAttribute,
+    index: number,
+    dt: number,
+    recover: number,
+  ): void {
+    const { vel, heading, dorsal } = fish;
+    // Carry the dorsal axis through vertical dives. Rebuilding it from
+    // world-up every tick flips the entire fish as its nose crosses down.
+    dorsal.lerp(this.dummy.up, recover);
+    this.fishFrame.lookAt(vel, this.fishOrigin, dorsal);
+    dorsal.setFromMatrixColumn(this.fishFrame, 1);
+    this.dummy.position.copy(fish.pos);
+    this.dummy.quaternion.setFromRotationMatrix(this.fishFrame);
+    const speed = vel.length();
+    const yaw = (heading.z * vel.x - heading.x * vel.z) / Math.max(.2, speed);
+    const lean = THREE.MathUtils.clamp(-.19 * yaw / Math.max(dt, .008), -.53, .53);
+    fish.roll = THREE.MathUtils.damp(fish.roll, lean, 9, dt);
+    this.dummy.rotateZ(fish.roll);
+    // Accumulate phase so a burst never resets the tail mid-stroke.
+    const beats = Math.min(34, 6 + 5.4 * speed / fish.scale);
+    fish.beat = (fish.beat + beats * dt) % (4 * Math.PI);
+    tailPhase.setX(index, fish.beat);
+    this.dummy.rotateY(.035 * Math.sin(fish.beat - 1.6));
+  }
+
+  private computeAlarm(p: THREE.Vector3, source: THREE.Vector3, velocity: THREE.Vector3, reach: number): number {
+    this.scratchThreat.subVectors(p, source);
+    const d = this.scratchThreat.length();
+    if (d >= reach) return 0;
+    const closing = this.scratchThreat.dot(velocity) / Math.max(.02, d);
+    return THREE.MathUtils.smoothstep(closing, .15, 1.7) * (1 - THREE.MathUtils.smoothstep(d, .9, reach));
+  }
+
   resetBeacons(): void {
     this.displayAge = Infinity;
     this.alert = false;
@@ -1201,7 +1338,7 @@ export class OceanMarineLife {
       // 2c. Update 1.35m Loggerhead Sea Turtle cruising calmly over the sunlit coral reef shelf!
       this.turtleAngle+=dt*(passiveMode?.052:REMIX.animals.turtleSpeed)*(.92+.17*Math.cos(time*.63));
       const t=this.turtleAngle, u=t/(2*Math.PI);
-      const next=this.turtleTrack.getPoint((u+.012)%1);
+      const next=this.turtleTrack.getPoint((u+.012)%1, this.turtleNext);
       this.turtleTrack.getPoint(u%1,this.turtle.position);
       this.turtle.position.y+=.072*Math.sin(time*.63);
       next.y+=.072*Math.sin(time*.63+.17);
@@ -1229,14 +1366,15 @@ export class OceanMarineLife {
     this.display.z = THREE.MathUtils.damp(this.display.z,
       attention*THREE.MathUtils.clamp(side/Math.max(range,.2),-1,1), 5, dt);
 
-    this.jellyfish.update(time);
-    for (const c of this.crabs) {
+    this.jellyfish?.update(time);
+    for (let i = 0; i < this.crabs.length; i++) {
+      const c = this.crabs[i];
       const side = Math.sin(time * 0.55 + c.phase) * 0.13;
       const cx = c.base.x + side;
       const cz = c.base.z + Math.cos(time * 0.42 + c.phase) * 0.07;
       c.root.position.set(cx, reefTop(cx, cz) + 0.02, cz);
       const normal = this.dummy.up;
-      const slope = new THREE.Vector3(
+      const slope = this.scratchSlope.set(
         reefTop(cx - .054, cz) - reefTop(cx + .054, cz),
         .108,
         reefTop(cx, cz - .054) - reefTop(cx, cz + .054),
@@ -1244,7 +1382,8 @@ export class OceanMarineLife {
       c.root.quaternion.setFromUnitVectors(normal, slope);
       c.root.rotateY(Math.cos(time * 0.55 + c.phase) * 0.35 + c.phase);
     }
-    for (const s of this.seahorses) {
+    for (let i = 0; i < this.seahorses.length; i++) {
+      const s = this.seahorses[i];
       s.root.position.y = s.base.y + Math.sin(time * 1.2 + s.phase) * 0.09;
       s.root.rotation.y = s.phase + Math.sin(time * 0.45 + s.phase) * 0.55;
       s.root.rotation.z = Math.sin(time * 1.4 + s.phase) * 0.08;
@@ -1275,20 +1414,20 @@ export class OceanMarineLife {
       }
     }
 
-    let targetPos: THREE.Vector3;
+    const targetPos = this.sharkTarget;
     let desiredSpeed = 3.1;
     let turnRate = 1.15;
     let beat: number, amplitude: number;
 
     if (this.sharkState === 'stalk') {
-      targetPos = playerPos.clone();
+      targetPos.copy(playerPos);
       // Accelerate menacingly as it closes in!
       desiredSpeed = distToPlayer < REMIX.shark.rushDistance ? REMIX.shark.rushSpeed : REMIX.shark.huntSpeed;
       turnRate = REMIX.shark.huntTurn;
       beat = 3.6;
       amplitude = 0.72;
     } else if (this.sharkState === 'retreat') {
-      targetPos = new THREE.Vector3(Math.sin(time * 0.3) * 18, -19.0, -34.0);
+      targetPos.set(Math.sin(time * 0.3) * 18, -19.0, -34.0);
       desiredSpeed = REMIX.shark.retreatSpeed;
       turnRate = 1.6;
       beat = 3.0;
@@ -1296,7 +1435,7 @@ export class OceanMarineLife {
     } else {
       // Haunting figure-8 patrol just beyond the drop-off ledge (-14m .. -30m)
       this.sharkAngle += dt * 0.16;
-      targetPos = new THREE.Vector3(
+      targetPos.set(
         Math.sin(this.sharkAngle) * REMIX.shark.patrolWidth,
         -REMIX.shark.patrolDepth - (Math.sin(this.sharkAngle * 1.7) * 0.5 + 0.5) * REMIX.shark.patrolDive,
         -22.5 + Math.cos(this.sharkAngle * 2.0) * 6.5,
@@ -1316,7 +1455,7 @@ export class OceanMarineLife {
     if(clearance>0){
       const gradeX=reefTop(noseX-.55,noseZ)-reefTop(noseX+.55,noseZ);
       const gradeZ=reefTop(noseX,noseZ-.55)-reefTop(noseX,noseZ+.55);
-      desiredDir.addScaledVector(new THREE.Vector3(gradeX,.96,gradeZ).normalize(),Math.min(3.5,clearance)).normalize();
+      desiredDir.addScaledVector(this.sharkGrade.set(gradeX,.96,gradeZ).normalize(),Math.min(3.5,clearance)).normalize();
     }
     const pressure = this.contacts.skirtWhale(this.sharkPos, this.sharkHeading, desiredDir);
     turnRate += pressure * 2.35;
@@ -1340,19 +1479,22 @@ export class OceanMarineLife {
     }
 
     this.shark.position.copy(this.sharkPos);
-    const lookPt = this.sharkPos.clone().add(this.sharkHeading);
+    const lookPt = this.sharkLookPt.copy(this.sharkPos).add(this.sharkHeading);
     this.shark.lookAt(lookPt);
     this.shark.rotateZ(-.27 * this.tail.turn.value);
-    for (const [index,animal] of [this.manta,this.turtle,this.shark].entries()) {
+    for (let index = 0; index < this.trackedAnimals.length; index++) {
+      const animal = this.trackedAnimals[index];
       const {x,y,z}=animal.position, q=animal.quaternion;
-      const yaw=Math.atan2(2*(q.x*q.z+q.w*q.y),1-2*(q.x*q.x+q.y*q.y));
-      this.shade[index].set(x,y,z,yaw);
+      const animalYaw=Math.atan2(2*(q.x*q.z+q.w*q.y),1-2*(q.x*q.x+q.y*q.y));
+      this.shade[index].set(x,y,z,animalYaw);
     }
     this.sharkBio.position.copy(this.shark.position);
     this.sharkBio.quaternion.copy(this.shark.quaternion);
 
     const snout = this.contacts.update(time, this.whale, this.manta, this.turtle, this.shark, this.tail, this.shade, this.cruise.bend.value);
-    for (const school of this.sardines) school.update(time, dt, playerPos, this.sharkPos, snout, this.contacts.caudal, this.sharkVel);
+    for (let i = 0; i < this.sardines.length; i++) {
+      this.sardines[i].update(time, dt, playerPos, this.sharkPos, snout, this.contacts.caudal, this.sharkVel);
+    }
     let sharkCaughtPlayer = false;
     const sharkDist = this.sharkPos.distanceTo(playerPos);
     if (!passiveMode && this.sharkState === 'stalk' && (sharkDist < REMIX.shark.biteDistance || snout.distanceToSquared(playerPos) < .47 ** 2) && this.sharkLungeCooldown <= 0) {
@@ -1372,92 +1514,24 @@ export class OceanMarineLife {
     // is too little time to rise. Fish do not climb sheer walls in one frame.
     const turnLimit = 11 * dt;
     const cosLimit = Math.cos(turnLimit), sinLimit = Math.sin(turnLimit);
-    const advance = (f:FishAgent,margin:number) => {
-      const {pos:p,vel:v}=f;
-      const floor = reefTop(p.x, p.z) + margin;
-      const ahead = reefTop(p.x + .49*v.x, p.z + .49*v.z) + margin;
-      const lip = reefTop(p.x + .19*v.x, p.z + .19*v.z) + margin;
-      const climb = THREE.MathUtils.clamp(Math.max(floor, ahead, lip) + .38 - p.y, 0, 1.83);
-      v.y += (climb*3.2 - v.y*.92)*dt;
-      // Slow a dive while there's still room to level out. Start a turn
-      // across a rising ledge before the body reaches its vertical face.
-      v.y = Math.max(v.y, Math.min(0, (Math.max(floor, lip) - p.y)*3.6));
-      if (lip > p.y + .12 || ahead > p.y + .65) {
-        const angle = dt * (lip > p.y + .12 ? 7.4 : 3.8);
-        const vx = v.x;
-        v.x = vx * Math.cos(angle) + v.z * Math.sin(angle);
-        v.z = v.z * Math.cos(angle) - vx * Math.sin(angle);
-        v.x *= Math.exp(-dt*3.8);
-        v.z *= Math.exp(-dt*3.8);
-      }
-      v.multiplyScalar(Math.exp(-dt*.46));
-      const x = p.x + v.x*dt, z = p.z + v.z*dt;
-      const next = reefTop(x, z) + margin;
-      const reach = p.y + Math.max(0, v.y)*dt;
-      // A height lookup can jump metres across a vertical wall. Slide on
-      // its open axis until the fish can clear it at its actual swim speed.
-      if (next > reach) {
-        if (reefTop(x, p.z) + margin <= reach) p.x = x;
-        else if (reefTop(p.x, z) + margin <= reach) p.z = z;
-        v.x *= .71;
-        v.z *= .71;
-        v.y = Math.max(v.y, .23);
-      } else {
-        p.x = x;
-        p.z = z;
-      }
-      // Let the tail drive a finite turn even when a floor probe changes
-      // height abruptly. Carry the new heading into the next swim step.
-      const along = f.heading.dot(v), speed = v.length();
-      if (along < cosLimit * speed) {
-        v.addScaledVector(f.heading, -along).setLength(speed * sinLimit);
-        v.addScaledVector(f.heading, speed * cosLimit);
-      }
-      p.y = Math.max(reefTop(p.x, p.z) + margin, p.y + v.y*dt);
-      if(p.y>-.61){p.y=-.61;v.y=Math.min(-.1,v.y);}
-    };
+    const dragDecay = Math.exp(-dt * .46);
+    const turnBrake = Math.exp(-dt * 3.8);
+    const cosFast = Math.cos(dt * 7.4), sinFast = Math.sin(dt * 7.4);
+    const cosSlow = Math.cos(dt * 3.8), sinSlow = Math.sin(dt * 3.8);
     this.schoolTurns();
-    const frame = new THREE.Matrix4(), origin = new THREE.Vector3();
     const recover = 1 - Math.exp(-3.6 * dt);
-    const pose = (fish: FishAgent, mesh: THREE.InstancedMesh, index: number) => {
-      const { vel, heading, dorsal } = fish;
-      // Carry the dorsal axis through vertical dives. Rebuilding it from
-      // world-up every tick flips the entire fish as its nose crosses down.
-      dorsal.lerp(this.dummy.up, recover);
-      frame.lookAt(vel, origin, dorsal);
-      dorsal.setFromMatrixColumn(frame, 1);
-      this.dummy.position.copy(fish.pos);
-      this.dummy.quaternion.setFromRotationMatrix(frame);
-      const yaw = (heading.z * vel.x - heading.x * vel.z) / Math.max(.2, vel.length());
-      const lean = THREE.MathUtils.clamp(-.19 * yaw / Math.max(dt, .008), -.53, .53);
-      fish.roll = THREE.MathUtils.damp(fish.roll, lean, 9, dt);
-      this.dummy.rotateZ(fish.roll);
-      // Accumulate phase so a burst never resets the tail mid-stroke.
-      const beats = Math.min(34, 6 + 5.4*vel.length()/fish.scale);
-      fish.beat = (fish.beat + beats*dt) % (4*Math.PI);
-      mesh.geometry.getAttribute('tailPhase').setX(index, fish.beat);
-      this.dummy.rotateY(.035*Math.sin(fish.beat - 1.6));
-    };
     // Only an approaching swimmer sets off the shoal. Let a stationary
     // diver watch the fish come back out. Discard teleports and resets.
-    const approach=this.diverTrack.clone();
+    const approach = this.diverApproach;
     if (!passiveMode && this.drifting && dt>0 && this.diverTrack.distanceToSquared(playerPos)<1) {
       approach.subVectors(playerPos,this.diverTrack).divideScalar(dt).clampLength(0,7);
     } else approach.set(0,0,0);
     this.diverTrack.copy(playerPos);
     this.drifting=!passiveMode;
-    const threat=new THREE.Vector3();
-    const alarm=(p:THREE.Vector3,source:THREE.Vector3,velocity:THREE.Vector3,reach:number)=>{
-      threat.subVectors(p,source);
-      const d=threat.length();
-      if(d>=reach) return 0;
-      const closing=threat.dot(velocity)/Math.max(.02,d);
-      return THREE.MathUtils.smoothstep(closing,.15,1.7)*(1-THREE.MathUtils.smoothstep(d,.9,reach));
-    };
     const whaleNose=this.contacts.samples[0].center;
-    const whaleHeading=new THREE.Vector3().subVectors(whaleNose,this.whale.position).setLength(1.85);
+    const whaleHeading=this.whaleHeading.subVectors(whaleNose,this.whale.position).setLength(1.85);
     // Update the silver school.
-    const tmpDir = new THREE.Vector3();
+    const tmpDir = this.tmpDir;
     for (let i = 0; i < this.fishAgents.length; i++) {
       const f = this.fishAgents[i];
       // Orbit sunlit reef home gently
@@ -1489,9 +1563,9 @@ export class OceanMarineLife {
       this.steer(f.pos, f.vel, dt);
       this.contacts.yieldToSwimmers(f.pos, f.vel, dt);
       // The outer fish bank first, ahead of the whale reaching them.
-      const surge=alarm(f.pos,whaleNose,whaleHeading,8);
+      const surge = this.computeAlarm(f.pos, whaleNose, whaleHeading, 8);
       if(surge>0) {
-        f.vel.addScaledVector(threat.normalize(),surge*dt*6);
+        f.vel.addScaledVector(this.scratchThreat.normalize(),surge*dt*6);
         f.vel.y-=surge*dt*2.8;
       }
       // Clamp natural silver-jack speed
@@ -1500,18 +1574,16 @@ export class OceanMarineLife {
       if (spd > maxSpd) f.vel.multiplyScalar(maxSpd / spd);
       else if (spd < 1.1) f.vel.multiplyScalar(1.1 / Math.max(spd, 0.01));
 
-      advance(f,.47);
+      this.advanceFish(f, .47, dt, cosLimit, sinLimit, dragDecay, turnBrake, cosFast, sinFast, cosSlow, sinSlow);
 
       // Orient fish along velocity + quick shimmering tail wiggle
-      pose(f, this.schoolMesh, i);
+      this.poseFish(f, this.schoolTailPhase, i, dt, recover);
       this.dummy.scale.setScalar(f.scale);
       this.dummy.updateMatrix();
       this.schoolMesh.setMatrixAt(i, this.dummy.matrix);
-      this.schoolBioMesh.setMatrixAt(i, this.dummy.matrix);
     }
     this.schoolMesh.instanceMatrix.needsUpdate = true;
-    this.schoolMesh.geometry.getAttribute('tailPhase').needsUpdate = true;
-    this.schoolBioMesh.instanceMatrix.needsUpdate = true;
+    this.schoolTailPhase.needsUpdate = true;
 
     // Anthias stay closer to the coral heads.
     for (let i = 0; i < this.anthiasAgents.length; i++) {
@@ -1520,8 +1592,11 @@ export class OceanMarineLife {
       if(cover) {
         // A wave of retreat travels across the feeding cloud. Each fish
         // senses the approach at its own position and returns more slowly.
-        const stimulus=Math.max(alarm(f.pos,playerPos,approach,3.7+playerDash),
-          alarm(f.pos,snout,this.sharkVel,6.2),alarm(f.pos,whaleNose,whaleHeading,8));
+        const stimulus=Math.max(
+          this.computeAlarm(f.pos, playerPos, approach, 3.7 + playerDash),
+          this.computeAlarm(f.pos, snout, this.sharkVel, 6.2),
+          this.computeAlarm(f.pos, whaleNose, whaleHeading, 8),
+        );
         const sensitivity=.08+.075*Math.sin(f.phase*8.3);
         const risk=THREE.MathUtils.smoothstep(stimulus,sensitivity,sensitivity+.32);
         const decay=.48+.23*Math.cos(f.phase);
@@ -1562,8 +1637,8 @@ export class OceanMarineLife {
       const spd = f.vel.length();
       if (spd > 2.6) f.vel.multiplyScalar(2.6 / spd);
       else if (spd < (cover ? .19 : .7)) f.vel.setLength(cover ? .19 : .7);
-      advance(f,.27);
-      pose(f, this.anthiasMesh, i);
+      this.advanceFish(f, .27, dt, cosLimit, sinLimit, dragDecay, turnBrake, cosFast, sinFast, cosSlow, sinSlow);
+      this.poseFish(f, this.anthiasTailPhase, i, dt, recover);
       this.dummy.scale.setScalar(f.scale);
       this.dummy.scale.y*=.9+.12*Math.sin(f.phase);
       this.dummy.scale.x*=.83;
@@ -1571,7 +1646,7 @@ export class OceanMarineLife {
       this.anthiasMesh.setMatrixAt(i, this.dummy.matrix);
     }
     this.anthiasMesh.instanceMatrix.needsUpdate = true;
-    this.anthiasMesh.geometry.getAttribute('tailPhase').needsUpdate = true;
+    this.anthiasTailPhase.needsUpdate = true;
 
     // 5. Pulse & check 5 Grounded Sunken Deep-Sea Sonar Beacons (+ EM Radar Bio-Sense Spheres)
     let collectedBeacon: BeaconItem | null = null;

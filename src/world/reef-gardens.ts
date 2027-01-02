@@ -827,30 +827,66 @@ export function drawGardens(batches: THREE.InstancedMesh[][], sites: Site[][], s
   const frustum = new THREE.Frustum(),
     matrix = new THREE.Matrix4(),
     bounds = new THREE.Sphere();
-  return (camera: THREE.Camera) => {
-    frustum.setFromProjectionMatrix(
-      matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-    );
+  const lastIds = batches.map((levels, i) => levels.map(() => new Int32Array(sites[i].length).fill(-1)));
+  const prevCounts = batches.map((levels) => new Int32Array(levels.length));
+  const dirtyLevels = batches.map((levels) => new Uint8Array(levels.length));
+  return (camera: THREE.Camera, sharedFrustum?: THREE.Frustum) => {
+    const activeFrustum = sharedFrustum ?? frustum;
+    if (!sharedFrustum) {
+      frustum.setFromProjectionMatrix(
+        matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      );
+    }
+    const camPos = camera.position;
+    const projY = camera.projectionMatrix.elements[5];
     for (let i = 0; i < batches.length; i++) {
       const levels = batches[i];
-      for (const mesh of levels) mesh.count = 0;
-      for (const s of sites[i]) {
-        const distance = s.center.distanceTo(camera.position);
-        if (distance - s.size > 32 || !frustum.intersectsSphere(bounds.set(s.center, s.size * 1.6))) continue;
-        if (hidden(camera.position, bounds)) continue;
-        const angular = (s.size * camera.projectionMatrix.elements[5]) / Math.max(distance, 0.01);
-        const close = i >= stock ? 0.254 : i >= 8 ? 0.32 : 0.245;
-        const mesh = levels[angular > close ? 0 : angular > (i >= stock ? 0.08 : 0.092) ? 1 : 2];
-        mesh.setMatrixAt(mesh.count, s.pose);
-        mesh.setColorAt(mesh.count++, s.hue);
+      const levelLastIds = lastIds[i];
+      const levelPrevCounts = prevCounts[i];
+      const levelDirty = dirtyLevels[i];
+      for (let lvl = 0; lvl < levels.length; lvl++) {
+        levels[lvl].count = 0;
+        levelDirty[lvl] = 0;
       }
-      for (const mesh of levels) {
-        mesh.visible = mesh.count > 0;
-        if (!mesh.visible) continue;
-        for (const attr of [mesh.instanceMatrix, mesh.instanceColor!]) {
-          attr.clearUpdateRanges();
-          attr.addUpdateRange(0, mesh.count * attr.itemSize);
-          attr.needsUpdate = true;
+      const speciesSites = sites[i];
+      const close = i >= stock ? 0.254 : i >= 8 ? 0.32 : 0.245;
+      const mid = i >= stock ? 0.08 : 0.092;
+      for (let sIdx = 0; sIdx < speciesSites.length; sIdx++) {
+        const s = speciesSites[sIdx];
+        const maxDist = 32 + s.size;
+        const d2 = s.center.distanceToSquared(camPos);
+        if (d2 > maxDist * maxDist || !activeFrustum.intersectsSphere(bounds.set(s.center, s.size * 1.6))) continue;
+        if (hidden(camPos, bounds)) continue;
+        const distance = Math.sqrt(d2);
+        const angular = (s.size * projY) / Math.max(distance, 0.01);
+        const lvl = angular > close ? 0 : angular > mid ? 1 : 2;
+        const mesh = levels[lvl];
+        const slot = mesh.count++;
+        const last = levelLastIds[lvl];
+        if (last[slot] !== sIdx) {
+          last[slot] = sIdx;
+          levelDirty[lvl] = 1;
+          mesh.setMatrixAt(slot, s.pose);
+          mesh.setColorAt(slot, s.hue);
+        }
+      }
+      for (let lvl = 0; lvl < levels.length; lvl++) {
+        const mesh = levels[lvl];
+        const count = mesh.count;
+        const prev = levelPrevCounts[lvl];
+        if (count < prev) levelLastIds[lvl].fill(-1, count, prev);
+        levelPrevCounts[lvl] = count;
+        mesh.visible = count > 0;
+        if (!mesh.visible || !levelDirty[lvl]) continue;
+        const matAttr = mesh.instanceMatrix;
+        matAttr.clearUpdateRanges();
+        matAttr.addUpdateRange(0, count * matAttr.itemSize);
+        matAttr.needsUpdate = true;
+        const colAttr = mesh.instanceColor;
+        if (colAttr) {
+          colAttr.clearUpdateRanges();
+          colAttr.addUpdateRange(0, count * colAttr.itemSize);
+          colAttr.needsUpdate = true;
         }
       }
     }

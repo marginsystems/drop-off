@@ -88,6 +88,7 @@ export function drawPatches(patches: Patches[], hidden: Hidden) {
   const eye = new THREE.Vector3();
   const planes = new THREE.Frustum(),
     clip = new THREE.Matrix4();
+  let activePlanes = planes;
   const jobs = patches.map(({ mesh: m, source, cells, far = [] }) => {
     const g: THREE.BufferGeometry = m.geometry,
       index = g.index!;
@@ -95,8 +96,9 @@ export function drawPatches(patches: Patches[], hidden: Hidden) {
     const shown = new Uint8Array(cells.length);
     return () => {
       let changed = false;
-      for (const [i, cell] of cells.entries()) {
-        const visible = planes.intersectsBox(cell.bounds) && !hidden(eye, cell.sphere, cell.bounds);
+      for (let i = 0; i < cells.length; i++) {
+        const cell = cells[i];
+        const visible = activePlanes.intersectsBox(cell.bounds) && !hidden(eye, cell.sphere, cell.bounds);
         if (visible !== cell.visible) {
           cell.visible = visible;
           changed = true;
@@ -113,7 +115,8 @@ export function drawPatches(patches: Patches[], hidden: Hidden) {
       }
       if (!changed && g.drawRange.count !== Infinity) return;
       let n = 0;
-      for (const [i, cell] of cells.entries()) {
+      for (let i = 0; i < cells.length; i++) {
+        const cell = cells[i];
         if (!cell.visible) continue;
         const less = shown[i] ? far[shown[i] - 1] : undefined;
         const start = less ? (i ? less.ends[i - 1] : 0) : cell.start, end = less ? less.ends[i] : cell.end;
@@ -129,10 +132,15 @@ export function drawPatches(patches: Patches[], hidden: Hidden) {
       }
     };
   });
-  return (camera: THREE.Camera) => {
+  return (camera: THREE.Camera, sharedFrustum?: THREE.Frustum) => {
     eye.copy(camera.position);
-    planes.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    for (const draw of jobs) draw();
+    if (sharedFrustum) {
+      activePlanes = sharedFrustum;
+    } else {
+      planes.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      activePlanes = planes;
+    }
+    for (let j = 0; j < jobs.length; j++) jobs[j]();
   };
 }
 

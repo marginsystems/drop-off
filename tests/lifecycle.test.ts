@@ -118,6 +118,7 @@ test('single RAF pauses when hidden, avoids duplicate chains, and resets dt on r
   const host = createFakeHost(false);
   const dts: number[] = [];
   let pauses = 0;
+  let resumes = 0;
 
   const ctrl = createLifecycleController({
     win: host.win,
@@ -125,6 +126,7 @@ test('single RAF pauses when hidden, avoids duplicate chains, and resets dt on r
     canvas: host.canvas,
     onTick: (_now, dt) => dts.push(dt),
     onPause: () => { pauses++; },
+    onResume: () => { resumes++; },
     onDispose: () => {},
   });
 
@@ -139,11 +141,12 @@ test('single RAF pauses when hidden, avoids duplicate chains, and resets dt on r
   assert.deepEqual(dts, [0.001, 0.016, 0.016]);
   assert.equal(host.pending.size, 1);
 
-  // Redundant visible event while already running must not queue a second RAF.
+  // Redundant visible event while already running must not queue a second RAF or trigger onResume.
   const requestsBefore = host.requestCount;
   host.setHidden(false);
   assert.equal(host.pending.size, 1);
   assert.equal(host.requestCount, requestsBefore);
+  assert.equal(resumes, 0);
 
   // Hiding cancels the single pending RAF handle.
   const [activeId] = host.pending.keys();
@@ -152,14 +155,17 @@ test('single RAF pauses when hidden, avoids duplicate chains, and resets dt on r
   assert.equal(ctrl.hasPendingFrame(), false);
   assert.deepEqual(host.cancelledIds, [activeId]);
   assert.equal(pauses, 1);
+  assert.equal(resumes, 0);
 
-  // Resuming after 60s schedules a single RAF and resets the frame clock (no dt spike).
+  // Resuming after 60s schedules a single RAF, fires onResume once, and resets the frame clock (no dt spike).
   host.setHidden(false);
   assert.equal(host.pending.size, 1);
+  assert.equal(resumes, 1);
   const requestsOnResume = host.requestCount;
   host.setHidden(false);
   assert.equal(host.pending.size, 1);
   assert.equal(host.requestCount, requestsOnResume);
+  assert.equal(resumes, 1);
 
   host.runNextFrame(61032);
   host.runNextFrame(61048);
@@ -254,6 +260,7 @@ test('persisted pagehide pauses for BFCache without disposing; non-persisted pag
   const host = createFakeHost(false);
   let disposeCalls = 0;
   let pauseCalls = 0;
+  let resumeCalls = 0;
 
   const ctrl = createLifecycleController({
     win: host.win,
@@ -261,6 +268,7 @@ test('persisted pagehide pauses for BFCache without disposing; non-persisted pag
     canvas: host.canvas,
     onTick: () => {},
     onPause: () => { pauseCalls++; },
+    onResume: () => { resumeCalls++; },
     onDispose: () => { disposeCalls++; },
   });
 
@@ -273,10 +281,12 @@ test('persisted pagehide pauses for BFCache without disposing; non-persisted pag
   assert.equal(ctrl.isDisposed(), false);
   assert.equal(host.pending.size, 0);
   assert.equal(pauseCalls, 1);
+  assert.equal(resumeCalls, 0);
 
-  // Returning from BFCache resumes single RAF.
+  // Returning from BFCache resumes single RAF and invokes onResume.
   host.winBus.dispatch(makePageTransitionEvent('pageshow', true));
   assert.equal(host.pending.size, 1);
+  assert.equal(resumeCalls, 1);
 
   // Non-persisted pagehide triggers teardown exactly once, detaches listeners, and cancels RAF.
   host.winBus.dispatch(makePageTransitionEvent('pagehide', false));
@@ -430,16 +440,19 @@ test('disposeRenderer disposes renderer and invokes WEBGL_lose_context safely', 
 test('createOceanAAAPost.dispose() and waterLight.dispose() release all render targets, depth texture, shaders, and quads idempotently', () => {
   const disposedRTs = new Set<THREE.WebGLRenderTarget>();
   const disposedDepth = new Set<THREE.DepthTexture>();
+  const disposedDataTex = new Set<THREE.DataTexture>();
   const disposedShaderMats = new Set<THREE.ShaderMaterial>();
   const disposedBasicMats = new Set<THREE.MeshBasicMaterial>();
   let rtCalls = 0;
   let depthCalls = 0;
+  let dataTexCalls = 0;
   let shaderMatCalls = 0;
   let basicMatCalls = 0;
   let geoCalls = 0;
 
   const origRT = THREE.WebGLRenderTarget.prototype.dispose;
   const origDepth = THREE.DepthTexture.prototype.dispose;
+  const origDataTex = THREE.DataTexture.prototype.dispose;
   const origShaderMat = THREE.ShaderMaterial.prototype.dispose;
   const origBasicMat = THREE.MeshBasicMaterial.prototype.dispose;
   const origGeo = THREE.BufferGeometry.prototype.dispose;
@@ -453,6 +466,11 @@ test('createOceanAAAPost.dispose() and waterLight.dispose() release all render t
     depthCalls++;
     disposedDepth.add(this);
     return origDepth.call(this);
+  };
+  THREE.DataTexture.prototype.dispose = function () {
+    dataTexCalls++;
+    disposedDataTex.add(this);
+    return origDataTex.call(this);
   };
   THREE.ShaderMaterial.prototype.dispose = function () {
     shaderMatCalls++;
@@ -478,9 +496,10 @@ test('createOceanAAAPost.dispose() and waterLight.dispose() release all render t
     assert.equal(shaderMatCalls, 1);
     assert.equal(geoCalls, 1);
 
-    rtCalls = depthCalls = shaderMatCalls = basicMatCalls = geoCalls = 0;
+    rtCalls = depthCalls = dataTexCalls = shaderMatCalls = basicMatCalls = geoCalls = 0;
     disposedRTs.clear();
     disposedDepth.clear();
+    disposedDataTex.clear();
     disposedShaderMats.clear();
     disposedBasicMats.clear();
 
@@ -501,18 +520,19 @@ test('createOceanAAAPost.dispose() and waterLight.dispose() release all render t
     const post = createOceanAAAPost(mockRenderer, scene, bioScene, camera, ocean);
     post.dispose();
 
-    // 1 waterLight + 7 full-res RTs + 2 meter RTs + 11 UnrealBloomPass RTs = 21 render targets.
-    assert.equal(disposedRTs.size, 21);
+    // 1 waterLight + 5 full-res RTs (sceneRT, bioRT, volRT, histRead, histWrite) + 2 meter RTs + 11 UnrealBloomPass RTs = 19 render targets.
+    assert.equal(disposedRTs.size, 19);
     assert.equal(disposedDepth.size, 1);
+    assert.equal(disposedDataTex.size, 1);
     // 1 waterLight + 5 post passes + 1 bloom high-pass + 5 bloom blur + 1 composite + 1 blend = 14 ShaderMaterials.
     assert.equal(disposedShaderMats.size, 14);
     assert.equal(disposedBasicMats.size, 1);
     assert.ok(geoCalls >= 1);
 
     // Calling dispose() a second time is a strict no-op.
-    const countsAfterFirst = { rtCalls, depthCalls, shaderMatCalls, basicMatCalls, geoCalls };
+    const countsAfterFirst = { rtCalls, depthCalls, dataTexCalls, shaderMatCalls, basicMatCalls, geoCalls };
     post.dispose();
-    assert.deepEqual({ rtCalls, depthCalls, shaderMatCalls, basicMatCalls, geoCalls }, countsAfterFirst);
+    assert.deepEqual({ rtCalls, depthCalls, dataTexCalls, shaderMatCalls, basicMatCalls, geoCalls }, countsAfterFirst);
 
     // Post-dispose render/setSize/resetHistory calls are no-ops.
     assert.doesNotThrow(() => {
@@ -523,10 +543,59 @@ test('createOceanAAAPost.dispose() and waterLight.dispose() release all render t
   } finally {
     THREE.WebGLRenderTarget.prototype.dispose = origRT;
     THREE.DepthTexture.prototype.dispose = origDepth;
+    THREE.DataTexture.prototype.dispose = origDataTex;
     THREE.ShaderMaterial.prototype.dispose = origShaderMat;
     THREE.MeshBasicMaterial.prototype.dispose = origBasicMat;
     THREE.BufferGeometry.prototype.dispose = origGeo;
   }
+});
+
+test('OceanAudio.suspend() and resumeFromPause() pause active audio on hide and only resume when unmuted', () => {
+  const audio = new OceanAudio();
+  let suspendCalls = 0;
+  let resumeCalls = 0;
+  const fakeCtx = {
+    state: 'running',
+    suspend() {
+      suspendCalls++;
+      fakeCtx.state = 'suspended';
+      return Promise.resolve();
+    },
+    resume() {
+      resumeCalls++;
+      fakeCtx.state = 'running';
+      return Promise.resolve();
+    },
+    close() {
+      fakeCtx.state = 'closed';
+      return Promise.resolve();
+    },
+  };
+  (audio as unknown as { ctx: typeof fakeCtx }).ctx = fakeCtx;
+
+  // Unmute first so audio should resume after a lifecycle pause.
+  assert.equal(audio.toggleMute(), false);
+  audio.suspend();
+  assert.equal(suspendCalls, 1);
+  assert.equal(fakeCtx.state, 'suspended');
+
+  audio.resumeFromPause();
+  assert.equal(resumeCalls, 1);
+  assert.equal(fakeCtx.state, 'running');
+
+  // Redundant resumeFromPause without a preceding suspend is a no-op.
+  audio.resumeFromPause();
+  assert.equal(resumeCalls, 1);
+
+  // If muted before resuming, resumeFromPause keeps AudioContext suspended.
+  audio.suspend();
+  assert.equal(suspendCalls, 2);
+  assert.equal(audio.toggleMute(), true);
+  audio.resumeFromPause();
+  assert.equal(resumeCalls, 1);
+  assert.equal(fakeCtx.state, 'suspended');
+
+  audio.dispose();
 });
 
 test('OceanAudio.dispose() is idempotent when uninitialized or closing an active context', () => {

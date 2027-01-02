@@ -44,9 +44,12 @@ export class FishSwimController {
   private stickForward = 0;
 
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
+  private readonly camEuler = new THREE.Euler(0, 0, 0, 'YXZ');
   private readonly forward = new THREE.Vector3(0, 0, -1);
   private readonly right = new THREE.Vector3(1, 0, 0);
   private readonly up = new THREE.Vector3(0, 1, 0);
+  private readonly thrust = new THREE.Vector3();
+  private readonly burstDir = new THREE.Vector3();
   private readonly outState: FishSwimState;
 
   constructor() {
@@ -196,7 +199,7 @@ export class FishSwimController {
       this.dashCooldown = REMIX.player.dashPause;
       this.dashEnergy = Math.max(0, this.dashEnergy - REMIX.player.dashCost);
       this.dashRush = 1.0;
-      const burstDir = fwdIn < -0.1 ? this.forward.clone().negate() : this.forward;
+      const burstDir = fwdIn < -0.1 ? this.burstDir.copy(this.forward).negate() : this.forward;
       this.vel.addScaledVector(burstDir, REMIX.player.dashSpeed);
       this.outState.justDashed = true;
     } else {
@@ -209,7 +212,7 @@ export class FishSwimController {
     this.swimPhase += stepDt * (2.2 + effort * 6.8 + this.dashRush * 6.0);
     const tailPulse = 1.0 + Math.sin(this.swimPhase * 2.0) * 0.14 * effort;
 
-    const thrust = new THREE.Vector3();
+    const thrust = this.thrust.set(0, 0, 0);
     thrust.addScaledVector(this.forward, fwdIn * REMIX.player.swimPower * tailPulse);
     thrust.addScaledVector(this.right, strafeIn * REMIX.player.strafePower);
     thrust.addScaledVector(this.up, vertIn * REMIX.player.risePower);
@@ -277,7 +280,7 @@ export class FishSwimController {
       shakeY = Math.cos(this.shakeTimer * 37.0) * amp * 0.75;
     }
 
-    const camEuler = new THREE.Euler(
+    this.camEuler.set(
       this.pitch + shakeY,
       this.yaw + swimYawWobble + shakeX,
       this.bankRoll + swimRollWobble,
@@ -287,7 +290,7 @@ export class FishSwimController {
     this.outState.pos.copy(this.pos);
     this.outState.vel.copy(this.vel);
     this.outState.forward.copy(this.forward);
-    this.outState.quat.setFromEuler(camEuler);
+    this.outState.quat.setFromEuler(this.camEuler);
     this.outState.depth = Math.max(0, -this.pos.y);
     this.outState.speed = speed;
     this.outState.dashRush = this.dashRush;

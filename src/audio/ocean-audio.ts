@@ -42,6 +42,7 @@ export class OceanAudio {
   private sonarAccum = 0;
   private started = false;
   private muted = true;
+  private pausedByLifecycle = false;
   private bubbleTimers = new Set<ReturnType<typeof setTimeout>>();
 
   init(): void {
@@ -201,13 +202,32 @@ export class OceanAudio {
   }
 
   resume(): void {
+    this.pausedByLifecycle = false;
     if (this.ctx && this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+      void this.ctx.resume().catch(() => {});
+    }
+  }
+
+  suspend(): void {
+    for (const id of this.bubbleTimers) clearTimeout(id);
+    this.bubbleTimers.clear();
+    if (this.ctx && this.ctx.state === 'running') {
+      this.pausedByLifecycle = true;
+      void this.ctx.suspend().catch(() => {});
+    }
+  }
+
+  resumeFromPause(): void {
+    if (!this.pausedByLifecycle) return;
+    this.pausedByLifecycle = false;
+    if (!this.muted && this.ctx && this.ctx.state === 'suspended') {
+      void this.ctx.resume().catch(() => {});
     }
   }
 
   toggleMute(): boolean {
     this.muted = !this.muted;
+    if (!this.muted) this.pausedByLifecycle = false;
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(this.muted ? 0 : REMIX.sound.volume, this.ctx.currentTime, 0.06);
     }
@@ -503,6 +523,7 @@ export class OceanAudio {
     const ctx = this.ctx;
     this.ctx = null;
     this.started = false;
+    this.pausedByLifecycle = false;
     this.master = null;
     this.reverb = null;
     this.reverbReturn = null;

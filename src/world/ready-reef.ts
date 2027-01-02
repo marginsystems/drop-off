@@ -7,7 +7,7 @@ import { trackMaterialTextures } from '../lifecycle.ts';
 import { diveAlong } from '../sim/auto-dive.ts';
 import { carbonateMap } from './carbonate.ts';
 import type { Numbers } from './packed-arrays.ts';
-import { bringShape, expectModels, loadBytes, type PhoneFiles } from './packed-assets.ts';
+import { bringShape, expectModels, expectPictures, loadBytes, type PhoneFiles } from './packed-assets.ts';
 import { collide } from './reef-collision.ts';
 import { floorHeight, fromAbove } from './reef-contact.ts';
 import { visibleDetails } from './reef-detail.ts';
@@ -90,13 +90,17 @@ export async function readyReef(
   loading('download');
   onProgress(8, 'Loading the reef…');
   const open = async (i: number) => unpacker.arrays(await loadBytes(`./phone/world/${i}.bin`));
-  const first = await open(0);
+  const firstPromise = open(0);
+  const carbonatePromise = loadBytes('./reef/carbonate.bin').then((bytes) => unpacker.asset(bytes));
+  carbonatePromise.catch(() => {});
+  expectModels(['great_white_shark', 'giant_manta_ray', 'sea_turtle', 'reef_octopus', 'blue_crab', 'seahorse']);
+  expectPictures(['./reef/anthias.jpg', './reef/chromis.jpg']);
+  const first = await firstPromise;
   const saved = first.notes as Notes;
   const files = Array.from({ length: saved.files }, (_, i) => (i ? open(i) : Promise.resolve(first)));
-  expectModels(['great_white_shark', 'giant_manta_ray', 'sea_turtle', 'reef_octopus', 'blue_crab', 'seahorse']);
   const loose = saved.textures.map(async ({ picture, carbonate, array, width, height, format, type, set }) => {
     const map = picture ? await pictures.loadAsync(picture)
-      : carbonate ? carbonateMap(new Uint8Array(await unpacker.asset(await loadBytes('./reef/carbonate.bin'))))
+      : carbonate ? carbonateMap(new Uint8Array(await carbonatePromise))
       : new THREE.DataTexture();
     if (picture) map.colorSpace = THREE.NoColorSpace;
     if (array !== undefined) Object.assign(map, { format, type, image: { data: null, width, height } });
@@ -260,6 +264,7 @@ export async function readyReef(
   const { slide, steer } = collide(touching(collision, solid, solid.map((shape) => whole.get(shape) ?? shape.index!.array), arrays));
   const spheres = (from: Float32Array) => Array.from({ length: from.length / 4 }, (_, i) => (
     { center: new THREE.Vector3().fromArray(from, 4 * i), radius: from[4 * i + 3] }));
+  const reefFrustum = new THREE.Frustum(), reefVp = new THREE.Matrix4();
   return {
     group,
     manifest: saved.manifest,
@@ -271,10 +276,16 @@ export async function readyReef(
     autoDive: diveAlong(floats(ground.dive)),
     getHeight: height,
     bounceScene: JSON.parse(JSON.stringify(saved.bounceScene), (_, v) => (typeof v?.array === 'number' ? arrays[v.array] : v)),
-    update(_time, camera) {
-      drawDetails(camera);
-      drawStatic(camera);
-      drawBeds(camera);
+    update(_time, camera, sharedFrustum) {
+      let frustum = sharedFrustum;
+      if (!frustum) {
+        camera.updateMatrixWorld(true);
+        reefFrustum.setFromProjectionMatrix(reefVp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        frustum = reefFrustum;
+      }
+      drawDetails(camera, frustum);
+      drawStatic(camera, frustum);
+      drawBeds(camera, frustum);
     },
   };
 }

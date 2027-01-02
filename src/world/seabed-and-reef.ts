@@ -70,7 +70,7 @@ export interface OceanReefWorld {
     readonly getSunVisibility: (x: number, z: number) => number;
     readonly hullMeshes: readonly ReefBounceHullMesh[];
   };
-  update: (time: number, camera: THREE.Camera) => void;
+  update: (time: number, camera: THREE.Camera, sharedFrustum?: THREE.Frustum) => void;
   /** What tools/phone-reef.mjs saves next to the finished meshes. */
   parts: {
     readonly bed: ReefContact;
@@ -821,27 +821,31 @@ export async function buildOceanReefWorld(
   group.name = 'OceanReefWorld';
 
   onProgress?.(8, 'Preparing the dive…');
-  const manifestRes = await fetch('./reef_manifest.json');
-  const manifest = (await manifestRes.json()) as ReefManifest;
-
-  const mounts = manifest.beacons.filter(b => b.pos[1] < -15).map(b => b.pos.slice());
-  const terrain = (x: number, z: number) => baseHeight(x, z, mounts);
-
   const gltfLoader = new GLTFLoader();
+  const manifestPromise = fetch('./reef_manifest.json').then((res) => res.json() as Promise<ReefManifest>);
+  const terrainPromise = manifestPromise.then((manifest) => {
+    const mounts = manifest.beacons.filter(b => b.pos[1] < -15).map(b => b.pos.slice());
+    return {
+      mounts,
+      terrain: (x: number, z: number) => baseHeight(x, z, mounts),
+    };
+  });
 
   onProgress?.(18, 'Loading the reef…');
-  const [sandDiff, sandNorm, rockDiff, rockNorm, terrainLM, propsLM, gltf, relief, applyLight, scans, plankMap, branches, cask, cargo, pinnaceColour, pinnaceNormal, rockArm] = await Promise.all([
+  const [manifest, { mounts, terrain }, sandDiff, sandNorm, rockDiff, rockNorm, terrainLM, propsLM, gltf, relief, applyLight, scans, plankMap, branches, cask, cargo, pinnaceColour, pinnaceNormal, rockArm] = await Promise.all([
+    manifestPromise,
+    terrainPromise,
     loadPicture('./textures/coast_sand_01_diffuse.webp'),
     loadPicture('./textures/coast_sand_01_nor_gl.webp'),
     loadPicture('./textures/rock_pitted_mossy_diffuse.webp'),
     loadPicture('./textures/rock_pitted_mossy_nor_gl.webp'),
-    loadPicture(manifest.terrainLightmap),
-    loadPicture(manifest.propsLightmap),
+    manifestPromise.then((m) => loadPicture(m.terrainLightmap)),
+    manifestPromise.then((m) => loadPicture(m.propsLightmap)),
     loadModel(gltfLoader, 'reef_world').then(scene => {
       onProgress?.(65, 'Loading the reef…');
       return scene;
     }),
-    livingReef(uniforms, terrain),
+    terrainPromise.then(({ terrain: t }) => livingReef(uniforms, t)),
     loadStaticLight(),
     loadSpecimens(),
     loadPicture('./reef/weathered-planks.webp'),
@@ -1258,6 +1262,7 @@ export async function buildOceanReefWorld(
   }
   const drawStatic = drawPatches(patchReef(group), bed.hidden);
   const dive = planHeights((x,z) => Math.max(crest(x,z), reefTop(x,z)), livingObstacles, manifest.beacons);
+  const reefFrustum = new THREE.Frustum(), reefVp = new THREE.Matrix4();
   return {
     group,
     manifest,
@@ -1275,10 +1280,16 @@ export async function buildOceanReefWorld(
       getSunVisibility: bed.sunVisibility,
       hullMeshes,
     },
-    update(_time, camera) {
-      drawDetails(camera);
-      drawStatic(camera);
-      gardens.update(camera);
+    update(_time, camera, sharedFrustum) {
+      let frustum = sharedFrustum;
+      if (!frustum) {
+        camera.updateMatrixWorld(true);
+        reefFrustum.setFromProjectionMatrix(reefVp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        frustum = reefFrustum;
+      }
+      drawDetails(camera, frustum);
+      drawStatic(camera, frustum);
+      gardens.update(camera, frustum);
     },
     parts: { bed, gardens, solid: triangles.meshes, sand: seabedMat, dive },
   };

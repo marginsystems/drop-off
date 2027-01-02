@@ -74,14 +74,17 @@ function pilchard() {
   return g;
 }
 
-// The travelling bend changes the reflecting plane of each flank. The
-// flashes are reflections of the overhead water, never timed emissions.
-export function pilchardSchool(ocean: OceanUniforms, count: number) {
-  const geometry=shape('sardine',pilchard);
-  const stroke=new THREE.InstancedBufferAttribute(new Float32Array(count*3),3);
-  stroke.setUsage(THREE.DynamicDrawUsage);
-  geometry.setAttribute('stroke',stroke);
-  const material=new THREE.ShaderMaterial({
+// Share the three compiled sardine shaders across both schools per ocean uniform set.
+const pilchardMaterials = new WeakMap<OceanUniforms, {
+  body: THREE.ShaderMaterial;
+  membrane: THREE.ShaderMaterial;
+  signature: THREE.ShaderMaterial;
+}>();
+
+function getPilchardMaterials(ocean: OceanUniforms) {
+  const cached = pilchardMaterials.get(ocean);
+  if (cached) return cached;
+  const body=new THREE.ShaderMaterial({
     uniforms:{
       ...REEF_BOUNCE_UNIFORMS,
       uOceanTime:ocean.uTime, uOceanSunDir:ocean.uSunDir, uOceanCamDepth:ocean.uCamDepth,
@@ -260,17 +263,12 @@ export function pilchardSchool(ocean: OceanUniforms, count: number) {
   // Share one set of transforms. Resolve the opaque bodies before the
   // fins so the membranes can transmit water, the reef or another fish.
   const membrane=new THREE.ShaderMaterial({
-    uniforms:material.uniforms, vertexShader:material.vertexShader, fragmentShader:material.fragmentShader,
+    uniforms:body.uniforms, vertexShader:body.vertexShader, fragmentShader:body.fragmentShader,
     defines:{MEMBRANE:1},
     transparent:true, depthWrite:false, side:THREE.DoubleSide, forceSinglePass:true,
   });
-  const mesh=new THREE.InstancedMesh(geometry,[material,membrane],count);
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.name='Pacific sardines';
-  // The low-intensity bio sense layer shares the exact moving skin and
-  // instance buffer. Keep the larger animal silhouettes legible through it.
-  const signature=new THREE.InstancedMesh(geometry,new THREE.ShaderMaterial({
-    vertexShader:material.vertexShader,
+  const signature=new THREE.ShaderMaterial({
+    vertexShader:body.vertexShader,
     defines:{MEMBRANE:1},
     fragmentShader: /* glsl */ `
       varying vec3 P,N;
@@ -282,7 +280,26 @@ export function pilchardSchool(ocean: OceanUniforms, count: number) {
       }
     `,
     transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
-  }),count);
+  });
+  const entry={body,membrane,signature};
+  pilchardMaterials.set(ocean,entry);
+  return entry;
+}
+
+// The travelling bend changes the reflecting plane of each flank. The
+// flashes are reflections of the overhead water, never timed emissions.
+export function pilchardSchool(ocean: OceanUniforms, count: number) {
+  const geometry=shape('sardine',pilchard);
+  const stroke=new THREE.InstancedBufferAttribute(new Float32Array(count*3),3);
+  stroke.setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('stroke',stroke);
+  const mats=getPilchardMaterials(ocean);
+  const mesh=new THREE.InstancedMesh(geometry,[mats.body,mats.membrane],count);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.name='Pacific sardines';
+  // The low-intensity bio sense layer shares the exact moving skin and
+  // instance buffer. Keep the larger animal silhouettes legible through it.
+  const signature=new THREE.InstancedMesh(geometry,mats.signature,count);
   signature.instanceMatrix=mesh.instanceMatrix;
   signature.boundingSphere=mesh.boundingSphere=new THREE.Sphere();
   return {mesh,signature,stroke};

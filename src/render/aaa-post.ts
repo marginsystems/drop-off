@@ -30,6 +30,8 @@ function createVolumeAndAOMaterial(
   far: number,
 ): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
+    depthTest: false,
+    depthWrite: false,
     uniforms: {
       tDiffuse: { value: sceneTex },
       tDepth: { value: depthTex },
@@ -98,7 +100,7 @@ function createVolumeAndAOMaterial(
       void main() {
         vec3 col = texture2D(tDiffuse, vUv).rgb;
         float rawDepth = texture2D(tDepth, vUv).x;
-        float z0 = linearDepth(vUv);
+        float z0 = -perspectiveDepthToViewZ(rawDepth, uNear, uFar);
 
         // Pair opposite samples. A sloped face gets closer on one side
         // and recedes on the other. A crevice rises on both sides.
@@ -126,15 +128,21 @@ function createVolumeAndAOMaterial(
         wpEnd /= max(abs(wpEnd.w), 1e-5) * sign(wpEnd.w + 1e-9);
 
         vec3 rayVec = wpEnd.xyz - uCamPos;
-        float rayLen = min(length(rayVec), 28.0);
-        vec3 rayDir = rayVec / max(length(rayVec), 1e-4);
+        float worldDist = length(rayVec);
+        float rayLen = min(worldDist, 28.0);
+        vec3 rayDir = rayVec / max(worldDist, 1e-4);
 
         float sunCos = clamp(dot(rayDir,uSunDir),1e-4,1.);
+        float sunCos2 = sunCos * sunCos;
+        float sunCos4 = sunCos2 * sunCos2;
+        float sunCos5 = sunCos4 * sunCos;
+        float sunCos10 = sunCos5 * sunCos5;
+        float sunCos20 = sunCos10 * sunCos10;
         // Mie/Henyey-Greenstein forward scattering + keep downward close reef shadows rich & crisp!
-        float phase = 0.57 + pow(sunCos, 2.5) * 1.15 + pow(sunCos, 10.0) * 1.45;
+        float phase = 0.57 + pow(sunCos, 2.5) * 1.15 + sunCos10 * 1.45;
         // Forward scattering is strongest along the refracted sunlight.
         // Keep some narrow structure even after a long descent.
-        float forward = pow(sunCos,42.);
+        float forward = sunCos20 * sunCos20 * sunCos2;
         float upBoost = mix(0.26, 1.32, smoothstep(-0.45, 0.35, rayDir.y));
 
         float jitter = mix(.5,ign(gl_FragCoord.xy + vec2(uFrameIdx * 11.3, uFrameIdx * 23.7)),.62);
@@ -171,16 +179,17 @@ function createVolumeAndAOMaterial(
           radiance += forwardLight*waterTint*stepLen;
         }
 
-        vec3 haze = computeWaterScatterColor(rayDir,uCamDepth,uSunDir,length(rayVec));
-        col -= .72*min(col,haze*blocked);
+        if (blocked.x + blocked.y + blocked.z > 1e-5) {
+          vec3 haze = computeWaterScatterColor(rayDir, uCamDepth, uSunDir, worldDist);
+          col -= .72 * min(col, haze * blocked);
+        }
 
         float abyssFade = exp(-max(0.0, uCamDepth - 4.0) * 0.045);
         col += scatterAcc * phase * upBoost * abyssFade * .066;
-        col += radiance*(.074*pow(sunCos,5.)+.57*forward);
+        col += radiance * (.074 * sunCos5 + .57 * forward);
 
         // 3. LORENZINI BIO-SPECTRAL / X-RAY ELECTRORECEPTION VISION (Shark Ampullae 5 nV/cm + Gecko Multifocal Night Optics!)
         if (uBioStrength > 0.005 || uScanRadius > 0.01) {
-          float worldDist = length(rayVec);
           float solidMask = step(rawDepth, 0.9992);
           // 4-tap depth-gradient X-Ray structural silhouette edge detection (reveals ship ribs, corals & drop-off in pitch dark!)
           vec2 txl = 1.0 / uResolution;
@@ -234,6 +243,8 @@ function createVolumeAndAOMaterial(
  */
 function createTAAMaterial(width: number, height: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
+    depthTest: false,
+    depthWrite: false,
     uniforms: {
       tCurrent: { value: null },
       tHistory: { value: null },
@@ -306,10 +317,13 @@ function createTAAMaterial(width: number, height: number): THREE.ShaderMaterial 
 
         // 3x3 Neighborhood YCoCg Variance Clipping (eliminates ghosting on moving fish & caustics!)
         vec2 texel = 1.0 / uResolution;
-        vec3 m1 = vec3(0.0);
-        vec3 m2 = vec3(0.0);
+        vec3 currTM = tonemapWeight(currRgb);
+        vec3 centerYcc = rgbToYCoCg(currTM);
+        vec3 m1 = centerYcc;
+        vec3 m2 = centerYcc * centerYcc;
         for (int dy = -1; dy <= 1; dy++) {
           for (int dx = -1; dx <= 1; dx++) {
+            if (dx == 0 && dy == 0) continue;
             vec3 s = tonemapWeight(texture2D(tCurrent, clamp(vUv + vec2(dx, dy) * texel, vec2(0.001), vec2(0.999))).rgb);
             vec3 ycc = rgbToYCoCg(s);
             m1 += ycc;
@@ -326,7 +340,6 @@ function createTAAMaterial(width: number, height: number): THREE.ShaderMaterial 
         vec3 old = rgbToYCoCg(tonemapWeight(histRgb));
         vec3 histYcc = clamp(old, boxMin, boxMax);
         vec3 clampedHist = yCoCgToRgb(histYcc);
-        vec3 currTM = tonemapWeight(currRgb);
 
         // The depth reprojection follows camera motion only. A moving
         // silhouette can reveal a very different colour at this pixel.
@@ -349,6 +362,8 @@ function createTAAMaterial(width: number, height: number): THREE.ShaderMaterial 
  */
 function createShutterAndScatterMaterial(width: number, height: number, near: number, far: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
+    depthTest: false,
+    depthWrite: false,
     uniforms: {
       tDiffuse: { value: null },
       tDepth: { value: null },
@@ -488,6 +503,8 @@ function createLightMeter(frame: THREE.Texture) {
  */
 function createDomePortFilmMaterial(width: number, height: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
+    depthTest: false,
+    depthWrite: false,
     uniforms: {
       tDiffuse: { value: null },
       uResolution: { value: new THREE.Vector2(width, height) },
@@ -605,15 +622,20 @@ function createDomePortFilmMaterial(width: number, height: number): THREE.Shader
         vec2 p = vUv * 2.0 - 1.0;
         float r2 = dot(p, p);
         float rLen = sqrt(max(r2, 1e-5));
-        vec2 dir = normalize(p + vec2(1e-5));
         float edgeMask = smoothstep(0.42, 1.55, r2);
         // Gecko Multifocal Concentric Ring optics strictly around far outer periphery (velvety clean deep-water center!)
         float multifocalRing = uBioStrength * (0.5 + 0.5 * sin(rLen * 22.0 - uTime * 2.2)) * smoothstep(0.72, 1.42, rLen);
         float ca = (0.00045 * uFisheye) * edgeMask + multifocalRing * 0.0042;
-        float rC = texture2D(tDiffuse, clamp(uv + dir * ca, 0.001, 0.999)).r;
-        float bC = texture2D(tDiffuse, clamp(uv - dir * ca, 0.001, 0.999)).b;
+        float caWeight = max(edgeMask, multifocalRing);
+        float rC = c0.r;
+        float bC = c0.b;
+        if (caWeight > 0.0 && (ca > 0.0 || uv.x < 0.001 || uv.x > 0.999 || uv.y < 0.001 || uv.y > 0.999)) {
+          vec2 dir = normalize(p + vec2(1e-5));
+          rC = texture2D(tDiffuse, clamp(uv + dir * ca, 0.001, 0.999)).r;
+          bC = texture2D(tDiffuse, clamp(uv - dir * ca, 0.001, 0.999)).b;
+        }
         float exposure = uExposure * exp2(texture2D(tMeter, vec2(.5)).r);
-        vec3 hdr = vec3(mix(sharp.r, rC, max(edgeMask, multifocalRing)), sharp.g, mix(sharp.b, bC, max(edgeMask, multifocalRing))) * exposure;
+        vec3 hdr = vec3(mix(sharp.r, rC, caWeight), sharp.g, mix(sharp.b, bC, caWeight)) * exposure;
 
         vec3 col = agxToneMap(hdr);
 
@@ -693,10 +715,10 @@ export function createOceanAAAPost(
   const volRT = makeRT(false);
   let histReadRT = makeRT(false);
   let histWriteRT = makeRT(false);
-  const blurRT = makeRT(false);
-  const bloomOutRT = makeRT(false);
+  const emptyBioTex = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  emptyBioTex.needsUpdate = true;
 
-  const volMat = createVolumeAndAOMaterial(sceneRT.texture, depthTexture, bioRT.texture, sunDir, light.texture, w, h, camera.near, camera.far);
+  const volMat = createVolumeAndAOMaterial(sceneRT.texture, depthTexture, emptyBioTex, sunDir, light.texture, w, h, camera.near, camera.far);
   const taaMat = createTAAMaterial(w, h);
   const blurMat = createShutterAndScatterMaterial(w, h, camera.near, camera.far);
   const filmMat = createDomePortFilmMaterial(w, h);
@@ -717,6 +739,7 @@ export function createOceanAAAPost(
   const currVP = new THREE.Matrix4();
   const invVP = new THREE.Matrix4();
   const prevVP = new THREE.Matrix4();
+  const savedClearColor = new THREE.Color();
   let hasHistory = false;
   let frameIdx = 0;
   let smoothExp = 1.16;
@@ -736,14 +759,14 @@ export function createOceanAAAPost(
 
     async warmUp(cam, progress) {
       if (disposed) return;
-      await warmUp(renderer, cam, [['dive', scene, sceneRT], ['sense', bioScene, blurRT]], [
+      await warmUp(renderer, cam, [['dive', scene, sceneRT], ['sense', bioScene, volRT]], [
         meterMat, volMat, taaMat, blurMat, bloomPass.materialHighPassFilter,
         ...bloomPass.separableBlurMaterials, bloomPass.compositeMaterial, bloomPass.blendMaterial,
-      ], blurRT, filmMat, progress, () => disposed);
+      ], volRT, filmMat, progress, () => disposed);
       if (disposed) return;
       loading('targets');
       light.update(renderer);
-      for (const rt of [bioRT, volRT, histReadRT, histWriteRT]) renderer.initRenderTarget(rt);
+      for (const rt of [volRT, histReadRT, histWriteRT]) renderer.initRenderTarget(rt);
       renderer.setRenderTarget(null);
       await breath();
     },
@@ -758,7 +781,6 @@ export function createOceanAAAPost(
     render(time, dt, cam, camDepth, dashRush, danger, targetExposure, bioStrength = 0, scanRadius = 0) {
       if (disposed) return;
       // Save exact un-jittered projection for motion vectors & TAA reprojection
-      cam.updateMatrixWorld(true);
       unjitteredProj.copy(cam.projectionMatrix);
       currVP.multiplyMatrices(unjitteredProj, cam.matrixWorldInverse);
       invVP.copy(currVP).invert();
@@ -789,14 +811,15 @@ export function createOceanAAAPost(
       filmMat.uniforms.tMeter.value = meterRead.texture;
 
       // Only render X-Ray Bio-Electric organism pass when Lorenzini Bio-Sense is active (ZERO cost otherwise!)
-      if (bioStrength > 0.005) {
-        const oldClear = renderer.getClearColor(new THREE.Color());
+      const bioActive = bioStrength > 0.005;
+      if (bioActive) {
+        renderer.getClearColor(savedClearColor);
         const oldAlpha = renderer.getClearAlpha();
         renderer.setRenderTarget(bioRT);
         renderer.setClearColor(0x000000, 0);
         renderer.clear();
         renderer.render(bioScene, cam);
-        renderer.setClearColor(oldClear, oldAlpha);
+        renderer.setClearColor(savedClearColor, oldAlpha);
       }
 
       // Immediately restore un-jittered projection matrix!
@@ -804,7 +827,7 @@ export function createOceanAAAPost(
 
       // 2. Pass 1: Micro-SSAO + Volumetric God-Rays + Lorenzini Bio-Spectral X-Ray Composite!
       volMat.uniforms.tDiffuse.value = sceneRT.texture;
-      volMat.uniforms.tBio.value = bioRT.texture;
+      volMat.uniforms.tBio.value = bioActive ? bioRT.texture : emptyBioTex;
       light.update(renderer);
       volMat.uniforms.uInvViewProj.value.copy(invVP);
       volMat.uniforms.uCamPos.value.copy(cam.position);
@@ -834,7 +857,7 @@ export function createOceanAAAPost(
       histWriteRT = tmp;
       hasHistory = true;
 
-      // 4. Pass 3: Dash motion blur + Distance Water-Scatter MTF Softness
+      // 4. Pass 3: Dash motion blur + Distance Water-Scatter MTF Softness (reuses dead volRT!)
       const fpsScale = THREE.MathUtils.clamp((1 / 60) / Math.max(dt, 0.004), 0.45, 1.85);
       blurMat.uniforms.tDiffuse.value = histReadRT.texture;
       blurMat.uniforms.tDepth.value = depthTexture;
@@ -845,17 +868,17 @@ export function createOceanAAAPost(
       blurMat.uniforms.uTime.value = time;
       blurMat.uniforms.uNear.value = cam.near;
       blurMat.uniforms.uFar.value = cam.far;
-      renderer.setRenderTarget(blurRT);
+      renderer.setRenderTarget(volRT);
       blurQuad.render(renderer);
 
-      // Reserve the blur pyramid for bright bio-sense signatures.
+      // Reserve the blur pyramid for bright bio-sense signatures (blends in-place onto volRT).
       bloomPass.strength = 0.09 + bioStrength * 0.18;
       bloomPass.threshold = 1.48 - bioStrength * 0.38;
-      if (bioStrength > 0.005) bloomPass.render(renderer, bloomOutRT, blurRT, dt, false);
+      if (bioActive) bloomPass.render(renderer, volRT, volRT, dt, false);
 
       // 6. Pass 5: GoPro Dome-Port Fisheye Edge Morph + Gecko Multifocal Bio-Rim + CAS Micro-Sharpen + AgX -> Screen!
       smoothExp += (targetExposure - smoothExp) * (1 - Math.exp(-dt * 2.5));
-      filmMat.uniforms.tDiffuse.value = blurRT.texture;
+      filmMat.uniforms.tDiffuse.value = volRT.texture;
       filmMat.uniforms.uExposure.value = smoothExp;
       filmMat.uniforms.uTime.value = time;
       filmMat.uniforms.uCamDepth.value = camDepth;
@@ -874,7 +897,7 @@ export function createOceanAAAPost(
       pr = pixelRatio;
       w = Math.max(2, Math.floor(width * pr));
       h = Math.max(2, Math.floor(height * pr));
-      for (const rt of [sceneRT, bioRT, volRT, histReadRT, histWriteRT, blurRT, bloomOutRT]) {
+      for (const rt of [sceneRT, bioRT, volRT, histReadRT, histWriteRT]) {
         rt.setSize(w, h);
       }
       volMat.uniforms.uResolution.value.set(w, h);
@@ -890,9 +913,10 @@ export function createOceanAAAPost(
       if (disposed) return;
       disposed = true;
       light.dispose();
-      for (const rt of [sceneRT, bioRT, volRT, histReadRT, histWriteRT, blurRT, bloomOutRT, meterRead, meterWrite]) {
+      for (const rt of [sceneRT, bioRT, volRT, histReadRT, histWriteRT, meterRead, meterWrite]) {
         rt.dispose();
       }
+      emptyBioTex.dispose();
       depthTexture.dispose();
       for (const mat of [volMat, taaMat, blurMat, filmMat, meterMat]) {
         mat.dispose();

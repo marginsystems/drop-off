@@ -57,9 +57,22 @@ export function stopLoadTimes(): void {
 /** Lets the page draw before the next part of the work. */
 export function breath(): Promise<void> {
   return new Promise((next) => {
+    let done = false;
+    let inner: ReturnType<typeof setTimeout> | undefined;
+    let rafId: number | undefined;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(fallback);
+      if (inner !== undefined) clearTimeout(inner);
+      if (rafId !== undefined && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+      next();
+    };
     // A page in the background gets no frames.
-    setTimeout(next, 100);
-    requestAnimationFrame(() => setTimeout(next));
+    const fallback = setTimeout(finish, 100);
+    rafId = requestAnimationFrame(() => {
+      if (!done) inner = setTimeout(finish);
+    });
   });
 }
 

@@ -24,6 +24,7 @@ export interface LifecycleOptions {
   canvas: LifecycleCanvas;
   onTick: (now: number, dt: number) => void;
   onPause?: () => void;
+  onResume?: () => void;
   onContextLost?: () => void;
   onContextRestored?: () => void;
   onDispose: () => void;
@@ -53,6 +54,7 @@ export function createLifecycleController(options: LifecycleOptions): LifecycleC
   let rafId: number | null = null;
   let lastTime: number | null = null;
   let started = false;
+  let paused = false;
   let contextLost = false;
   let pendingRestore = false;
   let disposed = false;
@@ -91,10 +93,15 @@ export function createLifecycleController(options: LifecycleOptions): LifecycleC
     if (doc.hidden) {
       cancelFrame();
       lastTime = null;
+      paused = true;
       options.onPause?.();
       return;
     }
     flushPendingRestore();
+    if (paused) {
+      paused = false;
+      options.onResume?.();
+    }
     if (rafId === null) {
       lastTime = null;
       schedule();
@@ -141,6 +148,7 @@ export function createLifecycleController(options: LifecycleOptions): LifecycleC
     if ((event as PageTransitionEvent).persisted) {
       cancelFrame();
       lastTime = null;
+      paused = true;
       options.onPause?.();
       return;
     }
@@ -151,6 +159,10 @@ export function createLifecycleController(options: LifecycleOptions): LifecycleC
     if (disposed || !(event as PageTransitionEvent).persisted) return;
     if (!doc.hidden) {
       flushPendingRestore();
+      if (paused) {
+        paused = false;
+        options.onResume?.();
+      }
       if (rafId === null) {
         lastTime = null;
         schedule();
@@ -206,7 +218,7 @@ function isTexture(value: unknown): value is THREE.Texture {
   return value !== null && typeof value === 'object' && (value as { isTexture?: unknown }).isTexture === true;
 }
 
-function collectMaterialTextures(material: THREE.Material, out: Set<THREE.Texture>): void {
+export function collectMaterialTextures(material: THREE.Material, out: Set<THREE.Texture>): void {
   for (const value of Object.values(material as unknown as Record<string, unknown>)) {
     if (isTexture(value)) out.add(value);
   }
